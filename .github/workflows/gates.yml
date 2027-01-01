@@ -1,4 +1,4 @@
-# rendered by cd-forge-workflows from rob/continuous-delivery/.cd/workflows/gates.yml@dc2a7fd171eab0fc08221e8f35e546c317d793da
+# rendered by cd-forge-workflows from rob/continuous-delivery/.cd/workflows/gates.yml@286efecaf2b75162a4ded2d64733496afa02d131
 name: gates
 on:
   pull_request_target:
@@ -49,7 +49,7 @@ jobs:
             extra-trusted-public-keys = devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw=
       - name: Install devenv
         shell: bash
-        run: command -v devenv || nix profile install github:NixOS/nixpkgs/32495c760d5d963a175b0048d9447612acc3574f#devenv
+        run: command -v devenv || nix profile install github:NixOS/nixpkgs/2996381a2e5e795cb45c4fa0d24255d4684a71f1#devenv
       - name: Realise the devenv shell, retrying a transient input fetch
         id: realise
         if: "!cancelled() && steps.checkout.outcome == 'success'"
@@ -58,29 +58,6 @@ jobs:
           CD_REALISE: devenv shell bash -- -e -c true
         run: |
           set +e -uo pipefail
-          if [ -n "${DEVENV_CACHE_DIR:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] && [ ! -e .devenv ] && [ ! -L .devenv ]; then
-            slots=$DEVENV_CACHE_DIR/$GITHUB_REPOSITORY${CD_PIPELINE_SUBSTITUTE:+"+substitute"}
-            for slot in 0 1 2 3 4 5 6 7; do
-              dir=$slots/$slot
-              { mkdir -p "$dir" && exec 9>"$dir.lock"; } || break
-              if flock -n 9; then
-                setsid sleep infinity </dev/null >/dev/null 2>&1 &
-                exec 9>&-
-                rm -rf "$dir/state"
-                shared=$DEVENV_CACHE_DIR/.drv-cache
-                mkdir -p "$shared"
-                for d in "$dir" "$dir"/profiles/*; do
-                  [ -d "$d" ] || continue
-                  rm -rf "$d/drv-cache" && ln -s "$shared" "$d/drv-cache"
-                done
-                ln -s "$dir" .devenv
-                echo "This job holds slot $slot of the node's devenv cache for $GITHUB_REPOSITORY, $dir, and .devenv links to it."
-                break
-              fi
-              exec 9>&-
-            done
-            [ -L .devenv ] || echo "No slot of the node's devenv cache for $GITHUB_REPOSITORY was free, so .devenv stays in the checkout and the shell is evaluated from nothing."
-          fi
           waits=(10 30 60)
           attempts=$((${#waits[@]} + 1))
           log=$(mktemp)
