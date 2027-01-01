@@ -1,0 +1,5 @@
+.devenv/
+.devenv.flake.nix
+devenv.local.nix
+.ci/
+.pre-commit-config.yaml
