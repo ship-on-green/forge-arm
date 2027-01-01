@@ -1,0 +1,161 @@
+# rendered by cd-forge-workflows from rob/continuous-delivery/.cd/workflows/release.yml@dc2a7fd171eab0fc08221e8f35e546c317d793da
+name: release
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: cd-release
+  cancel-in-progress: false
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  release:
+    name: "release"
+    runs-on: ${{ 'ubuntu-24.04' || 'nix-host-1cpu-2gb' }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: devenv shell bash -- -e {0}
+    steps:
+      - name: "check out the pointer, carrying no credential"
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: releasable
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            extra-substituters = https://devenv.cachix.org
+            extra-trusted-public-keys = devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw=
+      - name: Install devenv
+        shell: bash
+        run: command -v devenv || nix profile install github:NixOS/nixpkgs/32495c760d5d963a175b0048d9447612acc3574f#devenv
+      - name: Realise the devenv shell, retrying a transient input fetch
+        shell: bash
+        env:
+          CD_REALISE: devenv shell bash -- -e -c true
+        run: |
+          set +e -uo pipefail
+          if [ -n "${DEVENV_CACHE_DIR:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] && [ ! -e .devenv ] && [ ! -L .devenv ]; then
+            slots=$DEVENV_CACHE_DIR/$GITHUB_REPOSITORY${CD_PIPELINE_SUBSTITUTE:+"+substitute"}
+            for slot in 0 1 2 3 4 5 6 7; do
+              dir=$slots/$slot
+              { mkdir -p "$dir" && exec 9>"$dir.lock"; } || break
+              if flock -n 9; then
+                setsid sleep infinity </dev/null >/dev/null 2>&1 &
+                exec 9>&-
+                rm -rf "$dir/state"
+                shared=$DEVENV_CACHE_DIR/.drv-cache
+                mkdir -p "$shared"
+                for d in "$dir" "$dir"/profiles/*; do
+                  [ -d "$d" ] || continue
+                  rm -rf "$d/drv-cache" && ln -s "$shared" "$d/drv-cache"
+                done
+                ln -s "$dir" .devenv
+                echo "This job holds slot $slot of the node's devenv cache for $GITHUB_REPOSITORY, $dir, and .devenv links to it."
+                break
+              fi
+              exec 9>&-
+            done
+            [ -L .devenv ] || echo "No slot of the node's devenv cache for $GITHUB_REPOSITORY was free, so .devenv stays in the checkout and the shell is evaluated from nothing."
+          fi
+          waits=(10 30 60)
+          attempts=$((${#waits[@]} + 1))
+          log=$(mktemp)
+          attempt=0
+          lock_retried=0
+          while :; do
+            attempt=$((attempt + 1))
+            echo "Realising the devenv shell, attempt $attempt of $attempts: $CD_REALISE"
+            # shellcheck disable=SC2086
+            if $CD_REALISE 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            sed -i -E $'s/\e\\[[0-9;]*m//g' "$log"
+            sed -i '/warning:/d' "$log"
+            urls=$(sed -nE "s/.*(unable to (access|download)|Failed to fetch git repository|while fetching the input) '([^']+)'.*/\3/p" "$log")
+            lock=$(sed -nE "s#.*(/nix/store/[^' :]+\.lock)'?: Permission denied.*#\1#p" "$log" | head -n 1)
+            if [ -n "$lock" ]; then
+              if [ "$lock_retried" -eq 1 ]; then
+                echo "cd: devenv could not open the Nix store lock $lock: Permission denied, on the retry too. The runner host's Nix store holds that lock, so fix it on the runner host; see https://forgejo.clarob.uk/rob/runner-image/issues/92."
+                exit 1
+              fi
+              lock_retried=1
+              attempts=$((attempts + 1))
+              echo "Attempt $attempt hit a Nix store lock race: Permission denied on $lock. The runner's store daemon holds that lock for a moment while it fetches the path for another job, so the shell is retried once, in 5 s."
+              sleep 5
+              continue
+            fi
+            if [ -z "$urls" ]; then
+              echo "The devenv shell failed on attempt $attempt, and its output shows no input fetch failure, so it is not retried. The error above is the cause."
+              exit 1
+            fi
+            url=$(head -n 1 <<<"$urls")
+            status=$(grep -oE '(returned error:|HTTP error) [0-9]{3}' "$log" | head -n 1 | grep -oE '[0-9]{3}$')
+            reason=$(sed -nE "s/.*unable to (access|download) '[^']+': (.*)/\2/p" "$log" | head -n 1)
+            reason=${reason:-${status:+HTTP $status}}
+            fatal=$(grep -m 1 -E "Cannot find Git revision|couldn't find remote ref|could not read Username|Authentication failed" "$log" | sed -E 's/^[[:space:]]+//')
+            reason=${fatal:-$reason}
+            input=$(URLS=$urls awk '
+              function norm(u) { sub(/^git\+/, "", u); sub(/\?.*/, "", u); sub(/\/+$/, "", u); sub(/\.git$/, "", u); return u }
+              BEGIN { n = split(ENVIRON["URLS"], list, "\n"); for (i = 1; i <= n; i++) want[norm(list[i])] = 1 }
+              /^    "[^"]+": \{/ { split($0, f, "\""); node = f[2]; owner = "" }
+              /"url": "/ { split($0, f, "\""); if (norm(f[4]) in want) { print node; exit } }
+              /"owner": "/ { split($0, f, "\""); owner = f[4] }
+              /"repo": "/ { split($0, f, "\""); for (u in want) if (owner != "" && index(u "/", "/" owner "/" f[4] "/")) { print node; exit } }
+            ' devenv.lock 2>/dev/null)
+            fetch="could not fetch input '${input:-unknown}' from $url: ${reason:-the output gives no HTTP status}"
+            if [ -n "$fatal" ]; then
+              echo "cd: devenv $fetch. A missing revision or ref, or a failed authentication, is not transient, so it is not retried."
+              exit 1
+            fi
+            case $status in
+              408 | 429) ;;
+              4??)
+                echo "cd: devenv $fetch. An HTTP $status is not transient, so it is not retried."
+                exit 1
+                ;;
+            esac
+            try=$((attempt - lock_retried))
+            if [ "$try" -gt "${#waits[@]}" ]; then
+              echo "cd: devenv $fetch, on each of $try attempts."
+              exit 1
+            fi
+            echo "Attempt $attempt of $attempts $fetch. Retrying in ${waits[try - 1]} s."
+            sleep "${waits[try - 1]}"
+          done
+      - name: "give the checkout cd-pipeline's JWT"
+        run: cd-pipeline-credential
+      - name: "refuse any revision that is not the tip of releasable"
+        run: cd-release
+      - name: "cut the version and post the release object with its record"
+        env:
+          GITEA_URL: ${{ github.server_url }}
+          CD_RELEASE_RECORD: .ci/release.json
+          CD_RELEASE_BRANCH: .ci/release-branch
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.hooksPath
+          GIT_CONFIG_VALUE_0: /dev/null
+        run: |
+          set -eu
+          test -z "${CI_ENTRY_POINT:-}" || {
+            echo "release.yml: CI_ENTRY_POINT is set, so cd-release above returned green without asserting the tip of releasable, and cutting here would publish a revision no gate verb judged"
+            exit 1
+          }
+          mkdir -p .ci
+          rm -f "$CD_RELEASE_BRANCH"
+          GITEA_TOKEN=$(git config --local --get http.extraHeader |
+            sed -n 's/^Authorization: Bearer //p')
+          test -n "$GITEA_TOKEN"
+          export GITEA_TOKEN
+          export CD_RELEASE_RECORD=$PWD/$CD_RELEASE_RECORD CD_RELEASE_BRANCH=$PWD/$CD_RELEASE_BRANCH
+          cd-semantic-release
+          branch=$(cat "$CD_RELEASE_BRANCH" 2>/dev/null || true)
+          if [ "$branch" != releasable ]; then
+            echo "release.yml: cd-semantic-release stopped before verifyConditions, so it did not take this run as the tip of 'releasable' and published nothing; its log above says whether it read another branch or found releasable behind the remote"
+            exit 1
+          fi
+      - name: "refuse a release object that lost its record or its source archive"
+        run: cd-forge-api release assert

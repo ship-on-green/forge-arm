@@ -1,0 +1,1224 @@
+# rendered by cd-forge-workflows from rob/continuous-delivery/.cd/workflows/merge-request.yml@dc2a7fd171eab0fc08221e8f35e546c317d793da
+name: merge-request
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+concurrency:
+  group: cd-environment-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event.action != 'reopened' }}
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+env:
+  CI_ENTRY_POINT: merge-request
+  CI_ENVIRONMENT: pr-${{ github.event.pull_request.number }}
+  CI_BRANCH: ${{ github.head_ref }}
+  COMMIT_BUDGET: ${{ '300' || '300' }}
+  ACCEPTANCE_BUDGET: ${{ '600' || '600' }}
+jobs:
+  decide:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    name: "cd-writeback-skip"
+    runs-on: ${{ 'ubuntu-24.04' || 'nix-host-1cpu-2gb' }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: devenv shell bash -- -e {0}
+    outputs:
+      skip: ${{ steps.carried.outputs.skip || steps.writeback.outputs.skip }}
+      full: ${{ steps.stage.outputs.full }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            extra-substituters = https://devenv.cachix.org
+            extra-trusted-public-keys = devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw=
+      - name: Install devenv
+        shell: bash
+        run: command -v devenv || nix profile install github:NixOS/nixpkgs/32495c760d5d963a175b0048d9447612acc3574f#devenv
+      - name: Realise the devenv shell, retrying a transient input fetch
+        shell: bash
+        env:
+          CD_REALISE: devenv shell bash -- -e -c true
+        run: |
+          set +e -uo pipefail
+          if [ -n "${DEVENV_CACHE_DIR:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] && [ ! -e .devenv ] && [ ! -L .devenv ]; then
+            slots=$DEVENV_CACHE_DIR/$GITHUB_REPOSITORY${CD_PIPELINE_SUBSTITUTE:+"+substitute"}
+            for slot in 0 1 2 3 4 5 6 7; do
+              dir=$slots/$slot
+              { mkdir -p "$dir" && exec 9>"$dir.lock"; } || break
+              if flock -n 9; then
+                setsid sleep infinity </dev/null >/dev/null 2>&1 &
+                exec 9>&-
+                rm -rf "$dir/state"
+                shared=$DEVENV_CACHE_DIR/.drv-cache
+                mkdir -p "$shared"
+                for d in "$dir" "$dir"/profiles/*; do
+                  [ -d "$d" ] || continue
+                  rm -rf "$d/drv-cache" && ln -s "$shared" "$d/drv-cache"
+                done
+                ln -s "$dir" .devenv
+                echo "This job holds slot $slot of the node's devenv cache for $GITHUB_REPOSITORY, $dir, and .devenv links to it."
+                break
+              fi
+              exec 9>&-
+            done
+            [ -L .devenv ] || echo "No slot of the node's devenv cache for $GITHUB_REPOSITORY was free, so .devenv stays in the checkout and the shell is evaluated from nothing."
+          fi
+          waits=(10 30 60)
+          attempts=$((${#waits[@]} + 1))
+          log=$(mktemp)
+          attempt=0
+          lock_retried=0
+          while :; do
+            attempt=$((attempt + 1))
+            echo "Realising the devenv shell, attempt $attempt of $attempts: $CD_REALISE"
+            # shellcheck disable=SC2086
+            if $CD_REALISE 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            sed -i -E $'s/\e\\[[0-9;]*m//g' "$log"
+            sed -i '/warning:/d' "$log"
+            urls=$(sed -nE "s/.*(unable to (access|download)|Failed to fetch git repository|while fetching the input) '([^']+)'.*/\3/p" "$log")
+            lock=$(sed -nE "s#.*(/nix/store/[^' :]+\.lock)'?: Permission denied.*#\1#p" "$log" | head -n 1)
+            if [ -n "$lock" ]; then
+              if [ "$lock_retried" -eq 1 ]; then
+                echo "cd: devenv could not open the Nix store lock $lock: Permission denied, on the retry too. The runner host's Nix store holds that lock, so fix it on the runner host; see https://forgejo.clarob.uk/rob/runner-image/issues/92."
+                exit 1
+              fi
+              lock_retried=1
+              attempts=$((attempts + 1))
+              echo "Attempt $attempt hit a Nix store lock race: Permission denied on $lock. The runner's store daemon holds that lock for a moment while it fetches the path for another job, so the shell is retried once, in 5 s."
+              sleep 5
+              continue
+            fi
+            if [ -z "$urls" ]; then
+              echo "The devenv shell failed on attempt $attempt, and its output shows no input fetch failure, so it is not retried. The error above is the cause."
+              exit 1
+            fi
+            url=$(head -n 1 <<<"$urls")
+            status=$(grep -oE '(returned error:|HTTP error) [0-9]{3}' "$log" | head -n 1 | grep -oE '[0-9]{3}$')
+            reason=$(sed -nE "s/.*unable to (access|download) '[^']+': (.*)/\2/p" "$log" | head -n 1)
+            reason=${reason:-${status:+HTTP $status}}
+            fatal=$(grep -m 1 -E "Cannot find Git revision|couldn't find remote ref|could not read Username|Authentication failed" "$log" | sed -E 's/^[[:space:]]+//')
+            reason=${fatal:-$reason}
+            input=$(URLS=$urls awk '
+              function norm(u) { sub(/^git\+/, "", u); sub(/\?.*/, "", u); sub(/\/+$/, "", u); sub(/\.git$/, "", u); return u }
+              BEGIN { n = split(ENVIRON["URLS"], list, "\n"); for (i = 1; i <= n; i++) want[norm(list[i])] = 1 }
+              /^    "[^"]+": \{/ { split($0, f, "\""); node = f[2]; owner = "" }
+              /"url": "/ { split($0, f, "\""); if (norm(f[4]) in want) { print node; exit } }
+              /"owner": "/ { split($0, f, "\""); owner = f[4] }
+              /"repo": "/ { split($0, f, "\""); for (u in want) if (owner != "" && index(u "/", "/" owner "/" f[4] "/")) { print node; exit } }
+            ' devenv.lock 2>/dev/null)
+            fetch="could not fetch input '${input:-unknown}' from $url: ${reason:-the output gives no HTTP status}"
+            if [ -n "$fatal" ]; then
+              echo "cd: devenv $fetch. A missing revision or ref, or a failed authentication, is not transient, so it is not retried."
+              exit 1
+            fi
+            case $status in
+              408 | 429) ;;
+              4??)
+                echo "cd: devenv $fetch. An HTTP $status is not transient, so it is not retried."
+                exit 1
+                ;;
+            esac
+            try=$((attempt - lock_retried))
+            if [ "$try" -gt "${#waits[@]}" ]; then
+              echo "cd: devenv $fetch, on each of $try attempts."
+              exit 1
+            fi
+            echo "Attempt $attempt of $attempts $fetch. Retrying in ${waits[try - 1]} s."
+            sleep "${waits[try - 1]}"
+          done
+      - name: Write refs/cd-base and refs/cd-head
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -eu
+          git fetch --no-tags --force origin \
+            "refs/heads/$BASE_REF:refs/cd-base" \
+            "refs/pull/$PR_NUMBER/head:refs/cd-head"
+          git rev-parse --verify refs/cd-base
+          git rev-parse --verify refs/cd-head
+      - name: Stand down when the base branch already carries the head
+        id: carried
+        run: |
+          if git merge-base --is-ancestor refs/cd-head refs/cd-base; then
+            echo "cd-writeback-skip: the base branch already carries the head $(git rev-parse refs/cd-head), so the merge request merged before this run decided. The base branch's own run judges that commit, so this run stands down and skips every verb, and posts no verdict on it."
+            echo "skip=true" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Run the full pipeline only on a head the merge-train gate lets land
+        id: stage
+        if: steps.carried.outputs.skip != 'true'
+        run: |
+          set +e
+          cd-merge-train-gate
+          code=$?
+          set -e
+          if [ "$code" -eq 1 ]; then full=false; else full=true; fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+      - name: Write the registry credential cd-writeback-skip reads the record back with
+        if: steps.carried.outputs.skip != 'true'
+        continue-on-error: true
+        run: cd-forge-secret REGISTRY_KEY_BASE64 "$CD_REGISTRY_KEY_SECRET" -- cd-registry-credential
+      - name: Skip every verb when the head is a verified write-back on a judged tree
+        id: writeback
+        if: steps.carried.outputs.skip != 'true'
+        run: cd-writeback-skip
+
+  commit:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    name: "ci:commit"
+    runs-on: ${{ '' || 'ubuntu-24.04' || 'nix-host-1cpu-2gb' }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: devenv shell bash -- -e {0}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 1
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            extra-substituters = https://devenv.cachix.org
+            extra-trusted-public-keys = devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw=
+      - name: Install devenv
+        shell: bash
+        run: command -v devenv || nix profile install github:NixOS/nixpkgs/32495c760d5d963a175b0048d9447612acc3574f#devenv
+      - name: Realise the devenv shell, retrying a transient input fetch
+        shell: bash
+        env:
+          CD_REALISE: devenv shell bash -- -e -c true
+        run: |
+          set +e -uo pipefail
+          if [ -n "${DEVENV_CACHE_DIR:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] && [ ! -e .devenv ] && [ ! -L .devenv ]; then
+            slots=$DEVENV_CACHE_DIR/$GITHUB_REPOSITORY${CD_PIPELINE_SUBSTITUTE:+"+substitute"}
+            for slot in 0 1 2 3 4 5 6 7; do
+              dir=$slots/$slot
+              { mkdir -p "$dir" && exec 9>"$dir.lock"; } || break
+              if flock -n 9; then
+                setsid sleep infinity </dev/null >/dev/null 2>&1 &
+                exec 9>&-
+                rm -rf "$dir/state"
+                shared=$DEVENV_CACHE_DIR/.drv-cache
+                mkdir -p "$shared"
+                for d in "$dir" "$dir"/profiles/*; do
+                  [ -d "$d" ] || continue
+                  rm -rf "$d/drv-cache" && ln -s "$shared" "$d/drv-cache"
+                done
+                ln -s "$dir" .devenv
+                echo "This job holds slot $slot of the node's devenv cache for $GITHUB_REPOSITORY, $dir, and .devenv links to it."
+                break
+              fi
+              exec 9>&-
+            done
+            [ -L .devenv ] || echo "No slot of the node's devenv cache for $GITHUB_REPOSITORY was free, so .devenv stays in the checkout and the shell is evaluated from nothing."
+          fi
+          waits=(10 30 60)
+          attempts=$((${#waits[@]} + 1))
+          log=$(mktemp)
+          attempt=0
+          lock_retried=0
+          while :; do
+            attempt=$((attempt + 1))
+            echo "Realising the devenv shell, attempt $attempt of $attempts: $CD_REALISE"
+            # shellcheck disable=SC2086
+            if $CD_REALISE 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            sed -i -E $'s/\e\\[[0-9;]*m//g' "$log"
+            sed -i '/warning:/d' "$log"
+            urls=$(sed -nE "s/.*(unable to (access|download)|Failed to fetch git repository|while fetching the input) '([^']+)'.*/\3/p" "$log")
+            lock=$(sed -nE "s#.*(/nix/store/[^' :]+\.lock)'?: Permission denied.*#\1#p" "$log" | head -n 1)
+            if [ -n "$lock" ]; then
+              if [ "$lock_retried" -eq 1 ]; then
+                echo "cd: devenv could not open the Nix store lock $lock: Permission denied, on the retry too. The runner host's Nix store holds that lock, so fix it on the runner host; see https://forgejo.clarob.uk/rob/runner-image/issues/92."
+                exit 1
+              fi
+              lock_retried=1
+              attempts=$((attempts + 1))
+              echo "Attempt $attempt hit a Nix store lock race: Permission denied on $lock. The runner's store daemon holds that lock for a moment while it fetches the path for another job, so the shell is retried once, in 5 s."
+              sleep 5
+              continue
+            fi
+            if [ -z "$urls" ]; then
+              echo "The devenv shell failed on attempt $attempt, and its output shows no input fetch failure, so it is not retried. The error above is the cause."
+              exit 1
+            fi
+            url=$(head -n 1 <<<"$urls")
+            status=$(grep -oE '(returned error:|HTTP error) [0-9]{3}' "$log" | head -n 1 | grep -oE '[0-9]{3}$')
+            reason=$(sed -nE "s/.*unable to (access|download) '[^']+': (.*)/\2/p" "$log" | head -n 1)
+            reason=${reason:-${status:+HTTP $status}}
+            fatal=$(grep -m 1 -E "Cannot find Git revision|couldn't find remote ref|could not read Username|Authentication failed" "$log" | sed -E 's/^[[:space:]]+//')
+            reason=${fatal:-$reason}
+            input=$(URLS=$urls awk '
+              function norm(u) { sub(/^git\+/, "", u); sub(/\?.*/, "", u); sub(/\/+$/, "", u); sub(/\.git$/, "", u); return u }
+              BEGIN { n = split(ENVIRON["URLS"], list, "\n"); for (i = 1; i <= n; i++) want[norm(list[i])] = 1 }
+              /^    "[^"]+": \{/ { split($0, f, "\""); node = f[2]; owner = "" }
+              /"url": "/ { split($0, f, "\""); if (norm(f[4]) in want) { print node; exit } }
+              /"owner": "/ { split($0, f, "\""); owner = f[4] }
+              /"repo": "/ { split($0, f, "\""); for (u in want) if (owner != "" && index(u "/", "/" owner "/" f[4] "/")) { print node; exit } }
+            ' devenv.lock 2>/dev/null)
+            fetch="could not fetch input '${input:-unknown}' from $url: ${reason:-the output gives no HTTP status}"
+            if [ -n "$fatal" ]; then
+              echo "cd: devenv $fetch. A missing revision or ref, or a failed authentication, is not transient, so it is not retried."
+              exit 1
+            fi
+            case $status in
+              408 | 429) ;;
+              4??)
+                echo "cd: devenv $fetch. An HTTP $status is not transient, so it is not retried."
+                exit 1
+                ;;
+            esac
+            try=$((attempt - lock_retried))
+            if [ "$try" -gt "${#waits[@]}" ]; then
+              echo "cd: devenv $fetch, on each of $try attempts."
+              exit 1
+            fi
+            echo "Attempt $attempt of $attempts $fetch. Retrying in ${waits[try - 1]} s."
+            sleep "${waits[try - 1]}"
+          done
+      - name: Create refs/cd-base and refs/cd-head
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -eu
+          # The checkout is depth 1, so unshallow here: only the base branch and the head are
+          # fetched, with the history a merge base needs, and no other branch or tag.
+          set --
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then set -- --unshallow; fi
+          git fetch --no-tags --force "$@" origin \
+            "refs/heads/$BASE_REF:refs/cd-base" \
+            "refs/pull/$PR_NUMBER/head:refs/cd-head"
+          git rev-parse --verify refs/cd-base
+          git rev-parse --verify refs/cd-head
+      - name: Stand down when the base branch already carries the head
+        id: carried
+        run: |
+          if git merge-base --is-ancestor refs/cd-head refs/cd-base; then
+            echo "cd-writeback-skip: the base branch already carries the head $(git rev-parse refs/cd-head), so ci:commit stands down and runs no check."
+            echo "skip=true" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Write the registry credential cd-writeback-skip reads the record back with
+        if: steps.carried.outputs.skip != 'true'
+        continue-on-error: true
+        run: cd-forge-secret REGISTRY_KEY_BASE64 "$CD_REGISTRY_KEY_SECRET" -- cd-registry-credential
+      - name: Skip ci:commit when the head is a verified write-back on a judged tree
+        id: writeback
+        if: steps.carried.outputs.skip != 'true'
+        run: cd-writeback-skip
+      - name: cd-run ci:commit, recording its own seconds for time-budget-stop
+        id: stage
+        if: steps.carried.outputs.skip != 'true' && steps.writeback.outputs.skip != 'true'
+        env:
+          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_PIPELINE_SPLIT_COMMIT: ${{ '' }}
+        run: |
+          started=$(date +%s)
+          cd-run ci:commit
+          mkdir -p .ci/commit-seconds
+          echo "$(($(date +%s) - started))" >.ci/commit-seconds/seconds
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success() && 'true' != 'false' && steps.carried.outputs.skip != 'true' && steps.writeback.outputs.skip != 'true'
+        with:
+          include-hidden-files: true
+          overwrite: true
+          name: ci-commit-seconds
+          path: .ci/commit-seconds
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.carried.outputs.skip != 'true'
+        with:
+          include-hidden-files: true
+          overwrite: true
+          name: ci-commit-trace
+          path: .ci/traces
+          if-no-files-found: ignore
+
+  commit-tasks:
+    if: github.event.pull_request.head.repo.full_name == github.repository && (!cancelled() && needs.decide.outputs.skip != 'true' && '' != '')
+    name: "ci:commit:${{ matrix.task }}"
+    runs-on: ${{ matrix.runs-on }}
+    needs: decide
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: devenv shell bash -- -e {0}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: "${{ fromJSON('' || '[{\"task\":\"none\",\"runs-on\":\"nix-host-1cpu-2gb\"}]') }}"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 1
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            extra-substituters = https://devenv.cachix.org
+            extra-trusted-public-keys = devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw=
+      - name: Install devenv
+        shell: bash
+        run: command -v devenv || nix profile install github:NixOS/nixpkgs/32495c760d5d963a175b0048d9447612acc3574f#devenv
+      - name: Realise the devenv shell, retrying a transient input fetch
+        shell: bash
+        env:
+          CD_REALISE: devenv shell bash -- -e -c true
+        run: |
+          set +e -uo pipefail
+          if [ -n "${DEVENV_CACHE_DIR:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] && [ ! -e .devenv ] && [ ! -L .devenv ]; then
+            slots=$DEVENV_CACHE_DIR/$GITHUB_REPOSITORY${CD_PIPELINE_SUBSTITUTE:+"+substitute"}
+            for slot in 0 1 2 3 4 5 6 7; do
+              dir=$slots/$slot
+              { mkdir -p "$dir" && exec 9>"$dir.lock"; } || break
+              if flock -n 9; then
+                setsid sleep infinity </dev/null >/dev/null 2>&1 &
+                exec 9>&-
+                rm -rf "$dir/state"
+                shared=$DEVENV_CACHE_DIR/.drv-cache
+                mkdir -p "$shared"
+                for d in "$dir" "$dir"/profiles/*; do
+                  [ -d "$d" ] || continue
+                  rm -rf "$d/drv-cache" && ln -s "$shared" "$d/drv-cache"
+                done
+                ln -s "$dir" .devenv
+                echo "This job holds slot $slot of the node's devenv cache for $GITHUB_REPOSITORY, $dir, and .devenv links to it."
+                break
+              fi
+              exec 9>&-
+            done
+            [ -L .devenv ] || echo "No slot of the node's devenv cache for $GITHUB_REPOSITORY was free, so .devenv stays in the checkout and the shell is evaluated from nothing."
+          fi
+          waits=(10 30 60)
+          attempts=$((${#waits[@]} + 1))
+          log=$(mktemp)
+          attempt=0
+          lock_retried=0
+          while :; do
+            attempt=$((attempt + 1))
+            echo "Realising the devenv shell, attempt $attempt of $attempts: $CD_REALISE"
+            # shellcheck disable=SC2086
+            if $CD_REALISE 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            sed -i -E $'s/\e\\[[0-9;]*m//g' "$log"
+            sed -i '/warning:/d' "$log"
+            urls=$(sed -nE "s/.*(unable to (access|download)|Failed to fetch git repository|while fetching the input) '([^']+)'.*/\3/p" "$log")
+            lock=$(sed -nE "s#.*(/nix/store/[^' :]+\.lock)'?: Permission denied.*#\1#p" "$log" | head -n 1)
+            if [ -n "$lock" ]; then
+              if [ "$lock_retried" -eq 1 ]; then
+                echo "cd: devenv could not open the Nix store lock $lock: Permission denied, on the retry too. The runner host's Nix store holds that lock, so fix it on the runner host; see https://forgejo.clarob.uk/rob/runner-image/issues/92."
+                exit 1
+              fi
+              lock_retried=1
+              attempts=$((attempts + 1))
+              echo "Attempt $attempt hit a Nix store lock race: Permission denied on $lock. The runner's store daemon holds that lock for a moment while it fetches the path for another job, so the shell is retried once, in 5 s."
+              sleep 5
+              continue
+            fi
+            if [ -z "$urls" ]; then
+              echo "The devenv shell failed on attempt $attempt, and its output shows no input fetch failure, so it is not retried. The error above is the cause."
+              exit 1
+            fi
+            url=$(head -n 1 <<<"$urls")
+            status=$(grep -oE '(returned error:|HTTP error) [0-9]{3}' "$log" | head -n 1 | grep -oE '[0-9]{3}$')
+            reason=$(sed -nE "s/.*unable to (access|download) '[^']+': (.*)/\2/p" "$log" | head -n 1)
+            reason=${reason:-${status:+HTTP $status}}
+            fatal=$(grep -m 1 -E "Cannot find Git revision|couldn't find remote ref|could not read Username|Authentication failed" "$log" | sed -E 's/^[[:space:]]+//')
+            reason=${fatal:-$reason}
+            input=$(URLS=$urls awk '
+              function norm(u) { sub(/^git\+/, "", u); sub(/\?.*/, "", u); sub(/\/+$/, "", u); sub(/\.git$/, "", u); return u }
+              BEGIN { n = split(ENVIRON["URLS"], list, "\n"); for (i = 1; i <= n; i++) want[norm(list[i])] = 1 }
+              /^    "[^"]+": \{/ { split($0, f, "\""); node = f[2]; owner = "" }
+              /"url": "/ { split($0, f, "\""); if (norm(f[4]) in want) { print node; exit } }
+              /"owner": "/ { split($0, f, "\""); owner = f[4] }
+              /"repo": "/ { split($0, f, "\""); for (u in want) if (owner != "" && index(u "/", "/" owner "/" f[4] "/")) { print node; exit } }
+            ' devenv.lock 2>/dev/null)
+            fetch="could not fetch input '${input:-unknown}' from $url: ${reason:-the output gives no HTTP status}"
+            if [ -n "$fatal" ]; then
+              echo "cd: devenv $fetch. A missing revision or ref, or a failed authentication, is not transient, so it is not retried."
+              exit 1
+            fi
+            case $status in
+              408 | 429) ;;
+              4??)
+                echo "cd: devenv $fetch. An HTTP $status is not transient, so it is not retried."
+                exit 1
+                ;;
+            esac
+            try=$((attempt - lock_retried))
+            if [ "$try" -gt "${#waits[@]}" ]; then
+              echo "cd: devenv $fetch, on each of $try attempts."
+              exit 1
+            fi
+            echo "Attempt $attempt of $attempts $fetch. Retrying in ${waits[try - 1]} s."
+            sleep "${waits[try - 1]}"
+          done
+      - name: Create refs/cd-base and refs/cd-head
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -eu
+          # The checkout is depth 1, so unshallow here: only the base branch and the head are
+          # fetched, with the history a merge base needs, and no other branch or tag.
+          set --
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then set -- --unshallow; fi
+          git fetch --no-tags --force "$@" origin \
+            "refs/heads/$BASE_REF:refs/cd-base" \
+            "refs/pull/$PR_NUMBER/head:refs/cd-head"
+          git rev-parse --verify refs/cd-base
+          git rev-parse --verify refs/cd-head
+      - name: cd-run ci:commit:<task> after the ci:commit tasks it runs after, recording its own seconds for time-budget-stop
+        env:
+          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_RUN_MODE: before
+          TASK: ${{ matrix.task }}
+        run: |
+          started=$(date +%s)
+          cd-run "ci:commit:$TASK"
+          mkdir -p .ci/commit-seconds
+          echo "$(($(date +%s) - started))" >.ci/commit-seconds/seconds
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success() && 'true' != 'false'
+        with:
+          include-hidden-files: true
+          overwrite: true
+          name: ci-commit-seconds-${{ matrix.task }}
+          path: .ci/commit-seconds
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          include-hidden-files: true
+          overwrite: true
+          name: ci-commit-trace-${{ matrix.task }}
+          path: .ci/traces
+          if-no-files-found: ignore
+
+  artifact:
+    if: github.event.pull_request.head.repo.full_name == github.repository && (!cancelled() && needs.decide.outputs.skip != 'true' && needs.decide.outputs.full == 'true')
+    name: "ci:artifact"
+    runs-on: ${{ '' || 'ubuntu-24.04' || 'nix-host-1cpu-2gb' }}
+    needs: decide
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: devenv shell bash -- -e {0}
+    outputs:
+      deploy-event: ${{ steps.event.outputs.deploy-event }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            extra-substituters = https://devenv.cachix.org
+            extra-trusted-public-keys = devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw=
+      - name: Install devenv
+        shell: bash
+        run: command -v devenv || nix profile install github:NixOS/nixpkgs/32495c760d5d963a175b0048d9447612acc3574f#devenv
+      - name: Realise the devenv shell, retrying a transient input fetch
+        shell: bash
+        env:
+          CD_REALISE: devenv shell bash -- -e -c true
+        run: |
+          set +e -uo pipefail
+          if [ -n "${DEVENV_CACHE_DIR:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] && [ ! -e .devenv ] && [ ! -L .devenv ]; then
+            slots=$DEVENV_CACHE_DIR/$GITHUB_REPOSITORY${CD_PIPELINE_SUBSTITUTE:+"+substitute"}
+            for slot in 0 1 2 3 4 5 6 7; do
+              dir=$slots/$slot
+              { mkdir -p "$dir" && exec 9>"$dir.lock"; } || break
+              if flock -n 9; then
+                setsid sleep infinity </dev/null >/dev/null 2>&1 &
+                exec 9>&-
+                rm -rf "$dir/state"
+                shared=$DEVENV_CACHE_DIR/.drv-cache
+                mkdir -p "$shared"
+                for d in "$dir" "$dir"/profiles/*; do
+                  [ -d "$d" ] || continue
+                  rm -rf "$d/drv-cache" && ln -s "$shared" "$d/drv-cache"
+                done
+                ln -s "$dir" .devenv
+                echo "This job holds slot $slot of the node's devenv cache for $GITHUB_REPOSITORY, $dir, and .devenv links to it."
+                break
+              fi
+              exec 9>&-
+            done
+            [ -L .devenv ] || echo "No slot of the node's devenv cache for $GITHUB_REPOSITORY was free, so .devenv stays in the checkout and the shell is evaluated from nothing."
+          fi
+          waits=(10 30 60)
+          attempts=$((${#waits[@]} + 1))
+          log=$(mktemp)
+          attempt=0
+          lock_retried=0
+          while :; do
+            attempt=$((attempt + 1))
+            echo "Realising the devenv shell, attempt $attempt of $attempts: $CD_REALISE"
+            # shellcheck disable=SC2086
+            if $CD_REALISE 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            sed -i -E $'s/\e\\[[0-9;]*m//g' "$log"
+            sed -i '/warning:/d' "$log"
+            urls=$(sed -nE "s/.*(unable to (access|download)|Failed to fetch git repository|while fetching the input) '([^']+)'.*/\3/p" "$log")
+            lock=$(sed -nE "s#.*(/nix/store/[^' :]+\.lock)'?: Permission denied.*#\1#p" "$log" | head -n 1)
+            if [ -n "$lock" ]; then
+              if [ "$lock_retried" -eq 1 ]; then
+                echo "cd: devenv could not open the Nix store lock $lock: Permission denied, on the retry too. The runner host's Nix store holds that lock, so fix it on the runner host; see https://forgejo.clarob.uk/rob/runner-image/issues/92."
+                exit 1
+              fi
+              lock_retried=1
+              attempts=$((attempts + 1))
+              echo "Attempt $attempt hit a Nix store lock race: Permission denied on $lock. The runner's store daemon holds that lock for a moment while it fetches the path for another job, so the shell is retried once, in 5 s."
+              sleep 5
+              continue
+            fi
+            if [ -z "$urls" ]; then
+              echo "The devenv shell failed on attempt $attempt, and its output shows no input fetch failure, so it is not retried. The error above is the cause."
+              exit 1
+            fi
+            url=$(head -n 1 <<<"$urls")
+            status=$(grep -oE '(returned error:|HTTP error) [0-9]{3}' "$log" | head -n 1 | grep -oE '[0-9]{3}$')
+            reason=$(sed -nE "s/.*unable to (access|download) '[^']+': (.*)/\2/p" "$log" | head -n 1)
+            reason=${reason:-${status:+HTTP $status}}
+            fatal=$(grep -m 1 -E "Cannot find Git revision|couldn't find remote ref|could not read Username|Authentication failed" "$log" | sed -E 's/^[[:space:]]+//')
+            reason=${fatal:-$reason}
+            input=$(URLS=$urls awk '
+              function norm(u) { sub(/^git\+/, "", u); sub(/\?.*/, "", u); sub(/\/+$/, "", u); sub(/\.git$/, "", u); return u }
+              BEGIN { n = split(ENVIRON["URLS"], list, "\n"); for (i = 1; i <= n; i++) want[norm(list[i])] = 1 }
+              /^    "[^"]+": \{/ { split($0, f, "\""); node = f[2]; owner = "" }
+              /"url": "/ { split($0, f, "\""); if (norm(f[4]) in want) { print node; exit } }
+              /"owner": "/ { split($0, f, "\""); owner = f[4] }
+              /"repo": "/ { split($0, f, "\""); for (u in want) if (owner != "" && index(u "/", "/" owner "/" f[4] "/")) { print node; exit } }
+            ' devenv.lock 2>/dev/null)
+            fetch="could not fetch input '${input:-unknown}' from $url: ${reason:-the output gives no HTTP status}"
+            if [ -n "$fatal" ]; then
+              echo "cd: devenv $fetch. A missing revision or ref, or a failed authentication, is not transient, so it is not retried."
+              exit 1
+            fi
+            case $status in
+              408 | 429) ;;
+              4??)
+                echo "cd: devenv $fetch. An HTTP $status is not transient, so it is not retried."
+                exit 1
+                ;;
+            esac
+            try=$((attempt - lock_retried))
+            if [ "$try" -gt "${#waits[@]}" ]; then
+              echo "cd: devenv $fetch, on each of $try attempts."
+              exit 1
+            fi
+            echo "Attempt $attempt of $attempts $fetch. Retrying in ${waits[try - 1]} s."
+            sleep "${waits[try - 1]}"
+          done
+      - name: Read whether this project declares ci:artifact null
+        id: member
+        run: |
+          set -euo pipefail
+          declared=$(devenv eval cd-pipeline.verbs.artifact | jq -c '.["cd-pipeline.verbs.artifact"]')
+          if [ "$declared" = null ]; then
+            echo "ci:artifact: declared null, so this project publishes no bytes and the job writes no registry credential"
+            echo "publishes=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "publishes=true" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Write the registry credential the publish point pushes with
+        if: steps.member.outputs.publishes == 'true'
+        run: cd-forge-secret REGISTRY_KEY_BASE64 "$CD_REGISTRY_KEY_SECRET" -- cd-registry-credential
+      - run: cd-run ci:artifact
+        env:
+          CD_SECRETS: ${{ toJSON(secrets) }}
+      - run: cd-run ci:deploy
+        env:
+          CD_SECRETS: ${{ toJSON(secrets) }}
+      - name: Pass the deploy event to the gate verbs as a job output
+        id: event
+        run: printf 'deploy-event=%s\n' "$(jq -c . .ci/deploy-event.json)" >>"$GITHUB_OUTPUT"
+
+  acceptance-tasks:
+    if: github.event.pull_request.head.repo.full_name == github.repository && ('' != '')
+    name: "ci:acceptance:${{ matrix.task }}"
+    runs-on: ${{ matrix.runs-on }}
+    needs: artifact
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: devenv shell bash -- -e {0}
+    env:
+      CD_PIPELINE_SUBSTITUTE: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        include: "${{ fromJSON('' || '[{\"task\":\"none\",\"runs-on\":\"nix-host-1cpu-2gb\"}]') }}"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            extra-substituters = https://devenv.cachix.org
+            extra-trusted-public-keys = devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw=
+      - name: Install devenv
+        shell: bash
+        run: command -v devenv || nix profile install github:NixOS/nixpkgs/32495c760d5d963a175b0048d9447612acc3574f#devenv
+      - name: Realise the devenv shell, retrying a transient input fetch
+        shell: bash
+        env:
+          CD_REALISE: devenv shell bash -- -e -c true
+        run: |
+          set +e -uo pipefail
+          if [ -n "${DEVENV_CACHE_DIR:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] && [ ! -e .devenv ] && [ ! -L .devenv ]; then
+            slots=$DEVENV_CACHE_DIR/$GITHUB_REPOSITORY${CD_PIPELINE_SUBSTITUTE:+"+substitute"}
+            for slot in 0 1 2 3 4 5 6 7; do
+              dir=$slots/$slot
+              { mkdir -p "$dir" && exec 9>"$dir.lock"; } || break
+              if flock -n 9; then
+                setsid sleep infinity </dev/null >/dev/null 2>&1 &
+                exec 9>&-
+                rm -rf "$dir/state"
+                shared=$DEVENV_CACHE_DIR/.drv-cache
+                mkdir -p "$shared"
+                for d in "$dir" "$dir"/profiles/*; do
+                  [ -d "$d" ] || continue
+                  rm -rf "$d/drv-cache" && ln -s "$shared" "$d/drv-cache"
+                done
+                ln -s "$dir" .devenv
+                echo "This job holds slot $slot of the node's devenv cache for $GITHUB_REPOSITORY, $dir, and .devenv links to it."
+                break
+              fi
+              exec 9>&-
+            done
+            [ -L .devenv ] || echo "No slot of the node's devenv cache for $GITHUB_REPOSITORY was free, so .devenv stays in the checkout and the shell is evaluated from nothing."
+          fi
+          waits=(10 30 60)
+          attempts=$((${#waits[@]} + 1))
+          log=$(mktemp)
+          attempt=0
+          lock_retried=0
+          while :; do
+            attempt=$((attempt + 1))
+            echo "Realising the devenv shell, attempt $attempt of $attempts: $CD_REALISE"
+            # shellcheck disable=SC2086
+            if $CD_REALISE 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            sed -i -E $'s/\e\\[[0-9;]*m//g' "$log"
+            sed -i '/warning:/d' "$log"
+            urls=$(sed -nE "s/.*(unable to (access|download)|Failed to fetch git repository|while fetching the input) '([^']+)'.*/\3/p" "$log")
+            lock=$(sed -nE "s#.*(/nix/store/[^' :]+\.lock)'?: Permission denied.*#\1#p" "$log" | head -n 1)
+            if [ -n "$lock" ]; then
+              if [ "$lock_retried" -eq 1 ]; then
+                echo "cd: devenv could not open the Nix store lock $lock: Permission denied, on the retry too. The runner host's Nix store holds that lock, so fix it on the runner host; see https://forgejo.clarob.uk/rob/runner-image/issues/92."
+                exit 1
+              fi
+              lock_retried=1
+              attempts=$((attempts + 1))
+              echo "Attempt $attempt hit a Nix store lock race: Permission denied on $lock. The runner's store daemon holds that lock for a moment while it fetches the path for another job, so the shell is retried once, in 5 s."
+              sleep 5
+              continue
+            fi
+            if [ -z "$urls" ]; then
+              echo "The devenv shell failed on attempt $attempt, and its output shows no input fetch failure, so it is not retried. The error above is the cause."
+              exit 1
+            fi
+            url=$(head -n 1 <<<"$urls")
+            status=$(grep -oE '(returned error:|HTTP error) [0-9]{3}' "$log" | head -n 1 | grep -oE '[0-9]{3}$')
+            reason=$(sed -nE "s/.*unable to (access|download) '[^']+': (.*)/\2/p" "$log" | head -n 1)
+            reason=${reason:-${status:+HTTP $status}}
+            fatal=$(grep -m 1 -E "Cannot find Git revision|couldn't find remote ref|could not read Username|Authentication failed" "$log" | sed -E 's/^[[:space:]]+//')
+            reason=${fatal:-$reason}
+            input=$(URLS=$urls awk '
+              function norm(u) { sub(/^git\+/, "", u); sub(/\?.*/, "", u); sub(/\/+$/, "", u); sub(/\.git$/, "", u); return u }
+              BEGIN { n = split(ENVIRON["URLS"], list, "\n"); for (i = 1; i <= n; i++) want[norm(list[i])] = 1 }
+              /^    "[^"]+": \{/ { split($0, f, "\""); node = f[2]; owner = "" }
+              /"url": "/ { split($0, f, "\""); if (norm(f[4]) in want) { print node; exit } }
+              /"owner": "/ { split($0, f, "\""); owner = f[4] }
+              /"repo": "/ { split($0, f, "\""); for (u in want) if (owner != "" && index(u "/", "/" owner "/" f[4] "/")) { print node; exit } }
+            ' devenv.lock 2>/dev/null)
+            fetch="could not fetch input '${input:-unknown}' from $url: ${reason:-the output gives no HTTP status}"
+            if [ -n "$fatal" ]; then
+              echo "cd: devenv $fetch. A missing revision or ref, or a failed authentication, is not transient, so it is not retried."
+              exit 1
+            fi
+            case $status in
+              408 | 429) ;;
+              4??)
+                echo "cd: devenv $fetch. An HTTP $status is not transient, so it is not retried."
+                exit 1
+                ;;
+            esac
+            try=$((attempt - lock_retried))
+            if [ "$try" -gt "${#waits[@]}" ]; then
+              echo "cd: devenv $fetch, on each of $try attempts."
+              exit 1
+            fi
+            echo "Attempt $attempt of $attempts $fetch. Retrying in ${waits[try - 1]} s."
+            sleep "${waits[try - 1]}"
+          done
+      - name: Write refs/cd-base, refs/cd-head and refs/cd-merge
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -eu
+          # The checkout is depth 1, so unshallow here: only the base branch and the head are
+          # fetched, with the history a merge base needs, and no other branch or tag.
+          set --
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then set -- --unshallow; fi
+          git fetch --no-tags --force "$@" origin \
+            "refs/heads/$BASE_REF:refs/cd-base" \
+            "refs/pull/$PR_NUMBER/head:refs/cd-head"
+          git rev-parse --verify refs/cd-base
+          git rev-parse --verify refs/cd-head
+          git update-ref refs/cd-merge "$(git merge-tree --write-tree refs/cd-base refs/cd-head)"
+          git rev-parse --verify refs/cd-merge
+      - name: Write the deploy event ci:deploy passed
+        env:
+          DEPLOY_EVENT: ${{ needs.artifact.outputs.deploy-event }}
+        run: cd-deploy-event
+      - name: Run the serving check before the task, as ci:acceptance would
+        run: |
+          set -euo pipefail
+          if devenv eval tasks | jq -e '.tasks | has("ci:acceptance:serving-check")' >/dev/null; then
+            cd-run ci:acceptance:serving-check
+          fi
+      - name: cd-run ci:acceptance:<task>, teeing its log into .ci/acceptance
+        env:
+          CD_SECRETS: ${{ toJSON(secrets) }}
+          TASK: ${{ matrix.task }}
+        run: |
+          mkdir -p .ci/acceptance
+          date +%s >".ci/acceptance/$TASK.started"
+          cd-run "ci:acceptance:$TASK"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          include-hidden-files: true
+          overwrite: true
+          name: acceptance-log-${{ matrix.task }}
+          path: .ci/acceptance
+          if-no-files-found: ignore
+
+  acceptance-runner:
+    if: github.event.pull_request.head.repo.full_name == github.repository && (always() && needs.decide.outputs.skip != 'true')
+    name: "cd-acceptance-runner"
+    runs-on: ${{ 'ubuntu-24.04' || 'nix-host-1cpu-2gb' }}
+    needs: [decide, artifact]
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      runs-on: ${{ steps.label.outputs.runs-on }}
+    steps:
+      - name: Choose the ci:acceptance runner label from the ci:artifact result
+        id: label
+        env:
+          DEPLOY_RESULT: ${{ needs.artifact.result }}
+          ACCEPTANCE_RUNS_ON: ${{ '' || 'ubuntu-24.04' || 'nix-host-1cpu-2gb' }}
+          DEFAULT_RUNS_ON: ${{ 'ubuntu-24.04' || 'nix-host-1cpu-2gb' }}
+        run: |
+          set -eu
+          if [ "$DEPLOY_RESULT" = success ]; then
+            label=$ACCEPTANCE_RUNS_ON
+          else
+            label=$DEFAULT_RUNS_ON
+            echo "ci:artifact, which builds and deploys, is '$DEPLOY_RESULT' and not 'success', so ci:acceptance runs on $label to refuse, and not on $ACCEPTANCE_RUNS_ON"
+          fi
+          echo "runs-on=$label" >>"$GITHUB_OUTPUT"
+
+  acceptance:
+    if: github.event.pull_request.head.repo.full_name == github.repository && (always() && needs.decide.outputs.skip != 'true')
+    name: "ci:acceptance"
+    runs-on: ${{ needs.acceptance-runner.outputs.runs-on }}
+    needs: [decide, artifact, acceptance-tasks, acceptance-runner]
+    timeout-minutes: 45
+    outputs:
+      stopped: ${{ steps.time-budget-stop.outputs.stopped }}
+    defaults:
+      run:
+        shell: devenv shell bash -- -e {0}
+    env:
+      CD_PIPELINE_SUBSTITUTE: "1"
+      CD_PIPELINE_SPLIT_ACCEPTANCE: ${{ '' }}
+    steps:
+      - name: Refuse when cd-writeback-skip did not choose the stage
+        if: needs.decide.result != 'success'
+        shell: bash
+        env:
+          DECIDE_RESULT: ${{ needs.decide.result }}
+        run: |
+          set -eu
+          echo "ci:acceptance: refused: cd-writeback-skip is '$DECIDE_RESULT' and not 'success', so this run did not choose a stage for the head. Read the cd-writeback-skip log, fix what failed and re-run the workflow."
+          exit 1
+      - name: Refuse a head this run did not test with the full pipeline
+        if: needs.decide.outputs.full != 'true'
+        shell: bash
+        run: |
+          set -eu
+          echo "ci:acceptance: refused: this run tested the head with the commit stage only, because cd-merge-train-gate does not pass it: only the merge queue's squash gets the full pipeline. Schedule 'merge when checks succeed' and let the merge queue land it."
+          exit 1
+      - name: Refuse when an earlier verb did not pass
+        if: needs.artifact.result != 'success'
+        shell: bash
+        env:
+          DEPLOY_RESULT: ${{ needs.artifact.result }}
+        run: |
+          set -eu
+          echo "ci:acceptance: refused: ci:artifact, which builds and deploys, is '$DEPLOY_RESULT' and not 'success', so an earlier verb in this merge request did not pass"
+          exit 1
+      - name: Refuse when a ci:acceptance task in its own job did not pass
+        if: "'' != '' && needs.acceptance-tasks.result != 'success'"
+        shell: bash
+        env:
+          TASKS_RESULT: ${{ needs.acceptance-tasks.result }}
+        run: |
+          set -eu
+          echo "ci:acceptance: refused: the ci:acceptance tasks on their own runners are '$TASKS_RESULT' and not 'success'"
+          exit 1
+      - name: List the workspace before checkout, into WORKSPACE_AT_START
+        shell: bash
+        run: |
+          set -eu
+          listing=$(mktemp)
+          if [ -d "$GITHUB_WORKSPACE" ]; then
+            find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 >"$listing"
+          fi
+          echo "WORKSPACE_AT_START=$listing" >>"$GITHUB_ENV"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            extra-substituters = https://devenv.cachix.org
+            extra-trusted-public-keys = devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw=
+      - name: Install devenv
+        shell: bash
+        run: command -v devenv || nix profile install github:NixOS/nixpkgs/32495c760d5d963a175b0048d9447612acc3574f#devenv
+      - name: Realise the devenv shell, retrying a transient input fetch
+        shell: bash
+        env:
+          CD_REALISE: devenv shell bash -- -e -c true
+        run: |
+          set +e -uo pipefail
+          if [ -n "${DEVENV_CACHE_DIR:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] && [ ! -e .devenv ] && [ ! -L .devenv ]; then
+            slots=$DEVENV_CACHE_DIR/$GITHUB_REPOSITORY${CD_PIPELINE_SUBSTITUTE:+"+substitute"}
+            for slot in 0 1 2 3 4 5 6 7; do
+              dir=$slots/$slot
+              { mkdir -p "$dir" && exec 9>"$dir.lock"; } || break
+              if flock -n 9; then
+                setsid sleep infinity </dev/null >/dev/null 2>&1 &
+                exec 9>&-
+                rm -rf "$dir/state"
+                shared=$DEVENV_CACHE_DIR/.drv-cache
+                mkdir -p "$shared"
+                for d in "$dir" "$dir"/profiles/*; do
+                  [ -d "$d" ] || continue
+                  rm -rf "$d/drv-cache" && ln -s "$shared" "$d/drv-cache"
+                done
+                ln -s "$dir" .devenv
+                echo "This job holds slot $slot of the node's devenv cache for $GITHUB_REPOSITORY, $dir, and .devenv links to it."
+                break
+              fi
+              exec 9>&-
+            done
+            [ -L .devenv ] || echo "No slot of the node's devenv cache for $GITHUB_REPOSITORY was free, so .devenv stays in the checkout and the shell is evaluated from nothing."
+          fi
+          waits=(10 30 60)
+          attempts=$((${#waits[@]} + 1))
+          log=$(mktemp)
+          attempt=0
+          lock_retried=0
+          while :; do
+            attempt=$((attempt + 1))
+            echo "Realising the devenv shell, attempt $attempt of $attempts: $CD_REALISE"
+            # shellcheck disable=SC2086
+            if $CD_REALISE 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            sed -i -E $'s/\e\\[[0-9;]*m//g' "$log"
+            sed -i '/warning:/d' "$log"
+            urls=$(sed -nE "s/.*(unable to (access|download)|Failed to fetch git repository|while fetching the input) '([^']+)'.*/\3/p" "$log")
+            lock=$(sed -nE "s#.*(/nix/store/[^' :]+\.lock)'?: Permission denied.*#\1#p" "$log" | head -n 1)
+            if [ -n "$lock" ]; then
+              if [ "$lock_retried" -eq 1 ]; then
+                echo "cd: devenv could not open the Nix store lock $lock: Permission denied, on the retry too. The runner host's Nix store holds that lock, so fix it on the runner host; see https://forgejo.clarob.uk/rob/runner-image/issues/92."
+                exit 1
+              fi
+              lock_retried=1
+              attempts=$((attempts + 1))
+              echo "Attempt $attempt hit a Nix store lock race: Permission denied on $lock. The runner's store daemon holds that lock for a moment while it fetches the path for another job, so the shell is retried once, in 5 s."
+              sleep 5
+              continue
+            fi
+            if [ -z "$urls" ]; then
+              echo "The devenv shell failed on attempt $attempt, and its output shows no input fetch failure, so it is not retried. The error above is the cause."
+              exit 1
+            fi
+            url=$(head -n 1 <<<"$urls")
+            status=$(grep -oE '(returned error:|HTTP error) [0-9]{3}' "$log" | head -n 1 | grep -oE '[0-9]{3}$')
+            reason=$(sed -nE "s/.*unable to (access|download) '[^']+': (.*)/\2/p" "$log" | head -n 1)
+            reason=${reason:-${status:+HTTP $status}}
+            fatal=$(grep -m 1 -E "Cannot find Git revision|couldn't find remote ref|could not read Username|Authentication failed" "$log" | sed -E 's/^[[:space:]]+//')
+            reason=${fatal:-$reason}
+            input=$(URLS=$urls awk '
+              function norm(u) { sub(/^git\+/, "", u); sub(/\?.*/, "", u); sub(/\/+$/, "", u); sub(/\.git$/, "", u); return u }
+              BEGIN { n = split(ENVIRON["URLS"], list, "\n"); for (i = 1; i <= n; i++) want[norm(list[i])] = 1 }
+              /^    "[^"]+": \{/ { split($0, f, "\""); node = f[2]; owner = "" }
+              /"url": "/ { split($0, f, "\""); if (norm(f[4]) in want) { print node; exit } }
+              /"owner": "/ { split($0, f, "\""); owner = f[4] }
+              /"repo": "/ { split($0, f, "\""); for (u in want) if (owner != "" && index(u "/", "/" owner "/" f[4] "/")) { print node; exit } }
+            ' devenv.lock 2>/dev/null)
+            fetch="could not fetch input '${input:-unknown}' from $url: ${reason:-the output gives no HTTP status}"
+            if [ -n "$fatal" ]; then
+              echo "cd: devenv $fetch. A missing revision or ref, or a failed authentication, is not transient, so it is not retried."
+              exit 1
+            fi
+            case $status in
+              408 | 429) ;;
+              4??)
+                echo "cd: devenv $fetch. An HTTP $status is not transient, so it is not retried."
+                exit 1
+                ;;
+            esac
+            try=$((attempt - lock_retried))
+            if [ "$try" -gt "${#waits[@]}" ]; then
+              echo "cd: devenv $fetch, on each of $try attempts."
+              exit 1
+            fi
+            echo "Attempt $attempt of $attempts $fetch. Retrying in ${waits[try - 1]} s."
+            sleep "${waits[try - 1]}"
+          done
+      - name: Write refs/cd-base, refs/cd-head and refs/cd-merge
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -eu
+          # The checkout is depth 1, so unshallow here: only the base branch and the head are
+          # fetched, with the history a merge base needs, and no other branch or tag.
+          set --
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then set -- --unshallow; fi
+          git fetch --no-tags --force "$@" origin \
+            "refs/heads/$BASE_REF:refs/cd-base" \
+            "refs/pull/$PR_NUMBER/head:refs/cd-head"
+          git rev-parse --verify refs/cd-base
+          git rev-parse --verify refs/cd-head
+          git update-ref refs/cd-merge "$(git merge-tree --write-tree refs/cd-base refs/cd-head)"
+          git rev-parse --verify refs/cd-merge
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: "'' != ''"
+        with:
+          path: .ci/split
+      - name: Put the logs of the tasks in their own jobs into .ci/acceptance
+        if: "'' != ''"
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .ci/acceptance
+          for log in .ci/split/acceptance-log-*/*; do
+            cp "$log" .ci/acceptance/
+          done
+      - name: Refuse when the pinned module generates no ci:acceptance:spec-reach
+        run: |
+          set -euo pipefail
+          if ! devenv eval tasks | jq -e '.tasks | has("ci:acceptance:spec-reach")' >/dev/null; then
+            if devenv eval cd-pipeline.verbs.acceptance | jq -e 'has("cd-pipeline.verbs.acceptance") and ."cd-pipeline.verbs.acceptance" == null' >/dev/null; then
+              echo "ci:acceptance: declared null, so it judges no scenario and the module generates no ci:acceptance:spec-reach for it."
+              exit 0
+            fi
+            echo "ci:acceptance: refused: the cd-pipeline this repo pins generates no ci:acceptance:spec-reach with CD_PIPELINE_SUBSTITUTE set, so this merge request would run acceptance without a scenario-reach verdict"
+            exit 1
+          fi
+      - name: Write the registry credential cd-acceptance-diff publishes the record with
+        run: cd-forge-secret REGISTRY_KEY_BASE64 "$CD_REGISTRY_KEY_SECRET" -- cd-registry-credential
+      - name: Write the deploy event ci:deploy passed
+        env:
+          DEPLOY_EVENT: ${{ needs.artifact.outputs.deploy-event }}
+        run: cd-deploy-event
+      - name: cd-run ci:acceptance, recording its own seconds for time-budget-stop
+        id: stage
+        env:
+          CD_SECRETS: ${{ toJSON(secrets) }}
+        run: |
+          started=$(date +%s)
+          for file in .ci/acceptance/*.started; do
+            [ -f "$file" ] || continue
+            split=$(cat "$file")
+            if [ "$split" -lt "$started" ]; then started=$split; fi
+          done
+          cd-run ci:acceptance
+          echo "seconds=$(($(date +%s) - started))" >>"$GITHUB_OUTPUT"
+      - name: Refuse unless this run's ci:commit and every ci:commit task in its own job passed
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          READING_TOKEN: ${{ github.token }}
+          COMMIT_TASKS: ${{ '' }}
+        run: cd-commit-wait
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: success() && 'true' != 'false'
+        with:
+          name: ci-commit-seconds
+          path: .ci/commit-seconds
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: success() && 'true' != 'false' && '' != ''
+        with:
+          path: .ci/commit-split
+      - name: Post one acknowledgement when a stage timing breaches its budget
+        id: time-budget-stop
+        if: success() && 'true' != 'false'
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          GATE_REVIEWER: ${{ 'cd-pipeline' || 'cd-pipeline' }}
+          READING_TOKEN: ${{ github.token }}
+          ACCEPTANCE_SECONDS: ${{ steps.stage.outputs.seconds }}
+        run: |
+          COMMIT_SECONDS=$(cat .ci/commit-seconds/seconds)
+          for file in .ci/commit-split/ci-commit-seconds-*/seconds; do
+            [ -f "$file" ] || continue
+            split=$(cat "$file")
+            if [ "$split" -gt "$COMMIT_SECONDS" ]; then COMMIT_SECONDS=$split; fi
+          done
+          export COMMIT_SECONDS
+          cd-forge-secret FJ_TOKEN "$CD_PIPELINE_TOKEN_SECRET" -- cd-time-budget-stop
+      - name: Commit the expected-status flip onto the head of a merge request in the merge train
+        if: success() && contains(github.event.pull_request.labels.*.name, 'in-merge-train')
+        env:
+          CI_MERGE_TRAIN: "true"
+        run: cd-forge-secret FJ_TOKEN "$CD_PIPELINE_TOKEN_SECRET" -- cd-writeback
+
+  merge-queue:
+    if: github.event.pull_request.head.repo.full_name == github.repository && (always())
+    name: "merge-queue"
+    runs-on: ${{ 'ubuntu-24.04' || 'nix-host-1cpu-2gb' }}
+    needs: [decide, commit, acceptance]
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: devenv shell bash -- -e {0}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            extra-substituters = https://devenv.cachix.org
+            extra-trusted-public-keys = devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw=
+      - name: Install devenv
+        shell: bash
+        run: command -v devenv || nix profile install github:NixOS/nixpkgs/32495c760d5d963a175b0048d9447612acc3574f#devenv
+      - name: Realise the devenv shell, retrying a transient input fetch
+        shell: bash
+        env:
+          CD_REALISE: devenv shell bash -- -e -c true
+        run: |
+          set +e -uo pipefail
+          if [ -n "${DEVENV_CACHE_DIR:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] && [ ! -e .devenv ] && [ ! -L .devenv ]; then
+            slots=$DEVENV_CACHE_DIR/$GITHUB_REPOSITORY${CD_PIPELINE_SUBSTITUTE:+"+substitute"}
+            for slot in 0 1 2 3 4 5 6 7; do
+              dir=$slots/$slot
+              { mkdir -p "$dir" && exec 9>"$dir.lock"; } || break
+              if flock -n 9; then
+                setsid sleep infinity </dev/null >/dev/null 2>&1 &
+                exec 9>&-
+                rm -rf "$dir/state"
+                shared=$DEVENV_CACHE_DIR/.drv-cache
+                mkdir -p "$shared"
+                for d in "$dir" "$dir"/profiles/*; do
+                  [ -d "$d" ] || continue
+                  rm -rf "$d/drv-cache" && ln -s "$shared" "$d/drv-cache"
+                done
+                ln -s "$dir" .devenv
+                echo "This job holds slot $slot of the node's devenv cache for $GITHUB_REPOSITORY, $dir, and .devenv links to it."
+                break
+              fi
+              exec 9>&-
+            done
+            [ -L .devenv ] || echo "No slot of the node's devenv cache for $GITHUB_REPOSITORY was free, so .devenv stays in the checkout and the shell is evaluated from nothing."
+          fi
+          waits=(10 30 60)
+          attempts=$((${#waits[@]} + 1))
+          log=$(mktemp)
+          attempt=0
+          lock_retried=0
+          while :; do
+            attempt=$((attempt + 1))
+            echo "Realising the devenv shell, attempt $attempt of $attempts: $CD_REALISE"
+            # shellcheck disable=SC2086
+            if $CD_REALISE 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            sed -i -E $'s/\e\\[[0-9;]*m//g' "$log"
+            sed -i '/warning:/d' "$log"
+            urls=$(sed -nE "s/.*(unable to (access|download)|Failed to fetch git repository|while fetching the input) '([^']+)'.*/\3/p" "$log")
+            lock=$(sed -nE "s#.*(/nix/store/[^' :]+\.lock)'?: Permission denied.*#\1#p" "$log" | head -n 1)
+            if [ -n "$lock" ]; then
+              if [ "$lock_retried" -eq 1 ]; then
+                echo "cd: devenv could not open the Nix store lock $lock: Permission denied, on the retry too. The runner host's Nix store holds that lock, so fix it on the runner host; see https://forgejo.clarob.uk/rob/runner-image/issues/92."
+                exit 1
+              fi
+              lock_retried=1
+              attempts=$((attempts + 1))
+              echo "Attempt $attempt hit a Nix store lock race: Permission denied on $lock. The runner's store daemon holds that lock for a moment while it fetches the path for another job, so the shell is retried once, in 5 s."
+              sleep 5
+              continue
+            fi
+            if [ -z "$urls" ]; then
+              echo "The devenv shell failed on attempt $attempt, and its output shows no input fetch failure, so it is not retried. The error above is the cause."
+              exit 1
+            fi
+            url=$(head -n 1 <<<"$urls")
+            status=$(grep -oE '(returned error:|HTTP error) [0-9]{3}' "$log" | head -n 1 | grep -oE '[0-9]{3}$')
+            reason=$(sed -nE "s/.*unable to (access|download) '[^']+': (.*)/\2/p" "$log" | head -n 1)
+            reason=${reason:-${status:+HTTP $status}}
+            fatal=$(grep -m 1 -E "Cannot find Git revision|couldn't find remote ref|could not read Username|Authentication failed" "$log" | sed -E 's/^[[:space:]]+//')
+            reason=${fatal:-$reason}
+            input=$(URLS=$urls awk '
+              function norm(u) { sub(/^git\+/, "", u); sub(/\?.*/, "", u); sub(/\/+$/, "", u); sub(/\.git$/, "", u); return u }
+              BEGIN { n = split(ENVIRON["URLS"], list, "\n"); for (i = 1; i <= n; i++) want[norm(list[i])] = 1 }
+              /^    "[^"]+": \{/ { split($0, f, "\""); node = f[2]; owner = "" }
+              /"url": "/ { split($0, f, "\""); if (norm(f[4]) in want) { print node; exit } }
+              /"owner": "/ { split($0, f, "\""); owner = f[4] }
+              /"repo": "/ { split($0, f, "\""); for (u in want) if (owner != "" && index(u "/", "/" owner "/" f[4] "/")) { print node; exit } }
+            ' devenv.lock 2>/dev/null)
+            fetch="could not fetch input '${input:-unknown}' from $url: ${reason:-the output gives no HTTP status}"
+            if [ -n "$fatal" ]; then
+              echo "cd: devenv $fetch. A missing revision or ref, or a failed authentication, is not transient, so it is not retried."
+              exit 1
+            fi
+            case $status in
+              408 | 429) ;;
+              4??)
+                echo "cd: devenv $fetch. An HTTP $status is not transient, so it is not retried."
+                exit 1
+                ;;
+            esac
+            try=$((attempt - lock_retried))
+            if [ "$try" -gt "${#waits[@]}" ]; then
+              echo "cd: devenv $fetch, on each of $try attempts."
+              exit 1
+            fi
+            echo "Attempt $attempt of $attempts $fetch. Retrying in ${waits[try - 1]} s."
+            sleep "${waits[try - 1]}"
+          done
+      - run: cd-forge-secret FJ_TOKEN "$CD_PIPELINE_TOKEN_SECRET" -- cd-merge-queue advance
