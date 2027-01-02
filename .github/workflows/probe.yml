@@ -1,0 +1,21 @@
+# Throwaway: tests how a ruleset treats a skipped check and a changes-requested review.
+name: probe
+on:
+  pull_request:
+    branches: ["probe/**"]
+permissions: {}
+jobs:
+  probe-check:
+    if: true
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo ok
+  review:
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+        run: gh pr review "$PR" --request-changes --body "Probe: changes requested by the workflow token."
