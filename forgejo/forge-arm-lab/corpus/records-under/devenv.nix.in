@@ -1,0 +1,5 @@
+{ pkgs, lib, config, ... }:
+{
+  cd-pipeline.records.prefix = "europe-west1-docker.pkg.dev/ai-ci-pipeline/acceptance/mything";
+  cd-pipeline.verbs.deploy = null;
+}

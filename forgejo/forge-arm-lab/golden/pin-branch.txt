@@ -1,0 +1,21 @@
+== arm: rc=1
+forge-arm: arming rob/pin-branch through @FORGE@/api/v1
+forge-arm: repository rob/pin-branch: exists, taken as it is
+forge-arm: REFUSED. devenv.yaml on rob/pin-branch pins cd-pipeline at 'main', so this run cannot tell it is v1.67.0 or later (the first release that holds .cd/workflows/gates.yml, which the gates caller needs). This run will not rewrite devenv.yaml: pin a vX.Y.Z tag at v1.67.0 or later, or refs/tags/stable.
+
+== forge state
+{
+  "allow_fast_forward_only_merge": true,
+  "allow_merge_commits": true,
+  "allow_rebase": true,
+  "allow_rebase_explicit": true,
+  "allow_squash_merge": true,
+  "default_merge_style": "merge"
+}
+collaborators:
+secrets:
+branch protections:
+[]
+tag protections:
+[]
+pull requests:

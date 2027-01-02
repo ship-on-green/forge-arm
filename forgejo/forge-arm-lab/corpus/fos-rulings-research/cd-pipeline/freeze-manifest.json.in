@@ -1,0 +1,6 @@
+[
+  { "glob": "README.md", "category": "non-production" },
+  { "glob": ".gitignore", "category": "non-production" },
+  { "glob": "ruff.toml", "category": "non-production" },
+  { "glob": "**/*.md", "category": "non-production" }
+]

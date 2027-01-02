@@ -1,0 +1,80 @@
+{
+  pkgs,
+  lib,
+  config,
+  ...
+}:
+
+let
+  # Each tool's self-test runs as a task of its own, so a red run names the tool.
+  # The tools import their siblings, so they run from the repository root as tools/README.md shows.
+  selfTest = args: {
+    exec = ''
+      exec python3 ${args}
+    '';
+  };
+in
+{
+  packages = [
+    pkgs.git
+    # The tools are standard-library Python 3.12. pytest and coverage are for the substitute run below.
+    # pypdf is for tools/pdf_text.py, the acceptance check that reads the PDFs again.
+    (pkgs.python312.withPackages (ps: [
+      ps.coverage
+      ps.pypdf
+      ps.pytest
+    ]))
+    pkgs.ruff
+    # ci:acceptance reads and writes its record in the registry with skopeo, and a devenv shell holds
+    # none until the repo asks for one.
+    pkgs.skopeo
+  ];
+
+  cd-pipeline = {
+    records.prefix = "europe-west1-docker.pkg.dev/ai-ci-pipeline";
+    records.namespace = "fos-rulings-research";
+
+    # ci:acceptance:spec-reach needs LCOV from a run that reaches every changed production line. The
+    # module's Python script runs the pytest suite in tests/, which wraps each tool's self-test, under
+    # coverage and writes that LCOV.
+    coverage.run = [
+      (lib.getExe config.cd-pipeline.coverage.scripts.python)
+      "tests"
+    ];
+
+    # The repository ships nothing a consumer runs, so the thing "served" is the commit under test.
+    # The check passes when the checkout holds the commit the deploy event names.
+    servingCheck = ''
+      git cat-file -e "$CD_SERVING_REV^{commit}"
+    '';
+
+    verbs = {
+      commit.tasks = {
+        python-lint.exec = ''
+          exec ruff check --no-cache tools tests
+        '';
+
+        redact-self-test = selfTest "tools/redact.py --self-test";
+        consistency-self-test = selfTest "tools/consistency.py --self-test";
+        model-routes-self-test = selfTest "tools/model_routes.py --self-test";
+        check-labels-self-test = selfTest "tools/check_labels.py --self-test";
+        anchors-self-test = selfTest "tools/anchors.py";
+        cidra-self-test = selfTest "tools/cidra.py";
+        baseline-self-test = selfTest "tools/baseline.py --self-test";
+        # data/decisions/ must concatenate to data/text/ and match what the cut anchors give.
+        cuts-check = selfTest "tools/cuts.py check";
+      };
+
+      # The repository holds research code and data, and ships nothing a consumer takes.
+      artifact = null;
+      # The module's own deploy for a project that publishes no bytes: it writes the deploy event
+      # that ci:acceptance reads, and builds or pushes nothing.
+      deploy.tasks.source-member.exec = "cd-deploy-source-member";
+      non-functional-requirements = null;
+      # The first real acceptance step: read every decision PDF again and compare it, whitespace
+      # collapsed, with the stored text the cuts are made from.
+      # With CD_PIPELINE_SUBSTITUTE set, the module runs coverage.run above in its place.
+      acceptance.tasks.pdf-text = selfTest "tools/pdf_text.py check";
+    };
+  };
+}

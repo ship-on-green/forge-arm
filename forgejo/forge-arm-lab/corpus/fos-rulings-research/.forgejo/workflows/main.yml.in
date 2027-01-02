@@ -1,0 +1,15 @@
+name: main
+on:
+  push:
+    branches:
+      - main
+concurrency:
+  cancel-in-progress: false
+  group: cd-environment-dev
+jobs:
+  cd-pipeline:
+    uses: rob/continuous-delivery/.cd/workflows/main.yml@fc7b96b0bc5e51a426996bdec821ab0d6fb90ccb
+    with:
+      runs-on: nix-host-1cpu-2gb
+    secrets:
+      REGISTRY_KEY_BASE64: ${{ secrets.REGISTRY_KEY_BASE64 }}

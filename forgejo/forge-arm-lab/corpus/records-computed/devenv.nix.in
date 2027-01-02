@@ -1,0 +1,9 @@
+{ pkgs, lib, config, ... }:
+let
+  registry = "europe-west1-docker.pkg.dev/ai-ci-pipeline";
+  project = "computed";
+in
+{
+  cd-pipeline.records.prefix = "${registry}/acceptance/${project}";
+  cd-pipeline.verbs.deploy = null;
+}

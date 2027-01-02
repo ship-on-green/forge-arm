@@ -1,0 +1,12 @@
+name: release
+on:
+  workflow_dispatch:
+concurrency:
+  group: cd-release
+  cancel-in-progress: false
+enable-openid-connect: true
+jobs:
+  cd-pipeline:
+    uses: rob/continuous-delivery/.cd/workflows/release.yml@1f997a3d3a382d0cc513bcae0e8e4319b0d2ad50
+    with:
+      runs-on: nix-host-1cpu-2gb

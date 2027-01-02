@@ -1,0 +1,81 @@
+== rob schedules #1 to merge when checks succeed: HTTP 201
+== #1 after a later push made the stop stale, with CI green
+#1 open merged=false labels:
+review by cd-pipeline: REQUEST_CHANGES official=true stale=true dismissed=false
+
+== rob merges #1: HTTP 405 not allowed to merge [reason: There are requested changes]
+
+== the queue with #1 waiting: rc=0
+cd-merge-queue: depth 3 is configured; this release trains one merge request at a time, and deeper trains come later
+cd-merge-queue: the main tip is <sha>
+cd-merge-queue: #1 has review <id> by cd-pipeline that requests changes and is not dismissed, and Forgejo merges nothing until a person dismisses it, so it does not board
+cd-merge-queue: no merge request is ready to board
+
+== the queue with #1 on the train: rc=0
+cd-merge-queue: depth 3 is configured; this release trains one merge request at a time, and deeper trains come later
+cd-merge-queue: the main tip is <sha>
+cd-merge-queue: #1 has review <id> by cd-pipeline that requests changes and is not dismissed, so it leaves the train
+cd-merge-queue: #1 has review <id> by cd-pipeline that requests changes and is not dismissed, and Forgejo merges nothing until a person dismisses it, so it does not board
+cd-merge-queue: no merge request is ready to board
+
+== #1 after the queue
+#1 open merged=false labels:
+review by cd-pipeline: REQUEST_CHANGES official=true stale=true dismissed=false
+
+== the queue after rob dismissed the stop: rc=0
+cd-merge-queue: depth 3 is configured; this release trains one merge request at a time, and deeper trains come later
+cd-merge-queue: the main tip is <sha>
+cd-merge-queue: #1 boards the train as <sha>, one commit on <sha>, pushed to change
+
+== #1 after the queue boarded it
+#1 open merged=false labels: in-merge-train
+review by cd-pipeline: REQUEST_CHANGES official=true stale=true dismissed=true
+
+== forge state
+{
+  "allow_fast_forward_only_merge": true,
+  "allow_merge_commits": true,
+  "allow_rebase": true,
+  "allow_rebase_explicit": true,
+  "allow_squash_merge": true,
+  "default_merge_style": "merge"
+}
+collaborators: cd-pipeline
+secrets:
+branch protections:
+[
+  {
+    "apply_to_admins": false,
+    "approvals_whitelist_teams": [],
+    "approvals_whitelist_username": [],
+    "block_on_official_review_requests": false,
+    "block_on_outdated_branch": false,
+    "block_on_rejected_reviews": true,
+    "branch_name": "main",
+    "dismiss_stale_approvals": false,
+    "enable_approvals_whitelist": false,
+    "enable_merge_whitelist": false,
+    "enable_push": false,
+    "enable_push_whitelist": false,
+    "enable_status_check": true,
+    "ignore_stale_approvals": false,
+    "merge_whitelist_teams": [],
+    "merge_whitelist_usernames": [],
+    "protected_file_patterns": "",
+    "push_whitelist_deploy_keys": false,
+    "push_whitelist_teams": [],
+    "push_whitelist_usernames": [],
+    "require_signed_commits": false,
+    "required_approvals": 0,
+    "rule_name": "main",
+    "status_check_contexts": [
+      "lab-ci",
+      "gates / cd-gates (pull_request_target)"
+    ],
+    "unprotected_file_patterns": ""
+  }
+]
+tag protections:
+[]
+pull requests:
+#1 open merged=false by rob from change: the change

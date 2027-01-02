@@ -1,0 +1,23 @@
+name: promotion
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Environment to promote into'
+        type: string
+        required: true
+      release:
+        description: 'Release to promote'
+        type: string
+        required: true
+concurrency:
+  group: cd-environment-${{ inputs.target }}
+  cancel-in-progress: false
+enable-openid-connect: true
+jobs:
+  cd-pipeline:
+    uses: rob/continuous-delivery/.cd/workflows/promotion.yml@1f997a3d3a382d0cc513bcae0e8e4319b0d2ad50
+    with:
+      release: ${{ inputs.release }}
+      runs-on: nix-host-1cpu-2gb
+      target: ${{ inputs.target }}
