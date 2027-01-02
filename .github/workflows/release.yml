@@ -1,4 +1,4 @@
-# rendered by cd-forge-workflows from rob/continuous-delivery/.cd/workflows/release.yml@286efecaf2b75162a4ded2d64733496afa02d131
+# rendered by cd-forge-workflows from rob/continuous-delivery/.cd/workflows/release.yml@006981b4fd44f49ffc1df502c0c0bc57c5f118ad
 name: release
 on:
   workflow_dispatch: {}
@@ -31,7 +31,7 @@ jobs:
             extra-trusted-public-keys = devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw=
       - name: Install devenv
         shell: bash
-        run: command -v devenv || nix profile install github:NixOS/nixpkgs/2996381a2e5e795cb45c4fa0d24255d4684a71f1#devenv
+        run: command -v devenv || nix profile install github:NixOS/nixpkgs/32495c760d5d963a175b0048d9447612acc3574f#devenv
       - name: Realise the devenv shell, retrying a transient input fetch
         shell: bash
         env:
