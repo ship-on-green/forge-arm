@@ -1,0 +1,12 @@
+# Throwaway: tests how a ruleset treats a skipped check and a changes-requested review.
+name: probe
+on:
+  pull_request:
+    branches: ["probe/**"]
+permissions: {}
+jobs:
+  probe-check:
+    if: false
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo ok
