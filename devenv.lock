@@ -3,17 +3,17 @@
     "cd-pipeline": {
       "flake": false,
       "locked": {
-        "lastModified": 1798831492,
-        "narHash": "sha256-EjHyYBzY4+xtbULIFpg4pGE7lU1DzQtsdCSnb/krtaQ=",
-        "ref": "refs/heads/1743-github-refuses-main-yml-no-alternate-runner",
-        "rev": "006981b4fd44f49ffc1df502c0c0bc57c5f118ad",
-        "revCount": 1240,
+        "lastModified": 1798881012,
+        "narHash": "sha256-0NbybpMASNP4jkc1hmr/j8M5Q55bHJq/dMDmIorqgHs=",
+        "ref": "refs/heads/1756-github-holds-every-run-tojson-secrets",
+        "rev": "8e5e8ea65183ff66b8c1cc3aba5bc756115e5837",
+        "revCount": 1242,
         "type": "git",
         "url": "https://forgejo.clarob.uk/rob/continuous-delivery"
       },
       "original": {
-        "ref": "refs/heads/1743-github-refuses-main-yml-no-alternate-runner",
-        "rev": "006981b4fd44f49ffc1df502c0c0bc57c5f118ad",
+        "ref": "refs/heads/1756-github-holds-every-run-tojson-secrets",
+        "rev": "8e5e8ea65183ff66b8c1cc3aba5bc756115e5837",
         "type": "git",
         "url": "https://forgejo.clarob.uk/rob/continuous-delivery"
       }

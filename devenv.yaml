@@ -5,7 +5,7 @@ inputs:
   devenv:
     url: github:cachix/devenv?dir=src/modules
   cd-pipeline:
-    url: git+https://forgejo.clarob.uk/rob/continuous-delivery?ref=refs/heads/1743-github-refuses-main-yml-no-alternate-runner&rev=006981b4fd44f49ffc1df502c0c0bc57c5f118ad
+    url: git+https://forgejo.clarob.uk/rob/continuous-delivery?ref=refs/heads/1756-github-holds-every-run-tojson-secrets&rev=8e5e8ea65183ff66b8c1cc3aba5bc756115e5837
     flake: false
 imports:
   - cd-pipeline/nix

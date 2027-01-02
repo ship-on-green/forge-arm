@@ -1,8 +1,8 @@
-# rendered by cd-forge-workflows from rob/continuous-delivery/.cd/workflows/main.yml@006981b4fd44f49ffc1df502c0c0bc57c5f118ad
+# rendered by cd-forge-workflows from rob/continuous-delivery/.cd/workflows/main.yml@8e5e8ea65183ff66b8c1cc3aba5bc756115e5837
 name: main
 on:
   push:
-    branches: [main, test/1743-alternate-runner]
+    branches: [main, test/1756-named-secrets]
   workflow_dispatch: {}
 concurrency:
   group: cd-environment-dev
@@ -141,7 +141,7 @@ jobs:
       - run: cd-run ci:deploy
         if: steps.writeback.outputs.skip != 'true'
         env:
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: "${{ format('{{\"CD_DIAG_ONE\":{0},\"CD_DIAG_TWO\":{1}}}', toJSON((secrets.CD_DIAG_ONE)), toJSON((secrets.CD_DIAG_TWO))) }}"
       - name: Pass the deploy event to the gate verbs as a job output
         id: event
         if: steps.writeback.outputs.skip != 'true'
@@ -152,7 +152,7 @@ jobs:
         run: printf 'main-acceptance=%s\n' "${CD_MAIN_ACCEPTANCE:-}" >>"$GITHUB_OUTPUT"
       - name: Choose the runner of ci:non-functional-requirements
         id: alternate-runner
-        if: steps.writeback.outputs.skip != 'true' && '' != ''
+        if: steps.writeback.outputs.skip != 'true' && 'ubuntu-24.04' != ''
         env:
           CD_ALTERNATE_RUNNER_EVENT: ${{ toJSON(github.event) }}
           GATE_REVIEWER: ${{ 'cd-pipeline' || 'cd-pipeline' }}
@@ -265,7 +265,7 @@ jobs:
           fi
       - name: cd-run ci:acceptance:<task>, teeing its log into .ci/acceptance
         env:
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: "${{ format('{{\"CD_DIAG_ONE\":{0},\"CD_DIAG_TWO\":{1}}}', toJSON((secrets.CD_DIAG_ONE)), toJSON((secrets.CD_DIAG_TWO))) }}"
           TASK: ${{ matrix.task }}
         run: |
           mkdir -p .ci/acceptance
@@ -416,7 +416,7 @@ jobs:
         run: cd-deploy-event
       - run: cd-run ci:acceptance
         env:
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: "${{ format('{{\"CD_DIAG_ONE\":{0},\"CD_DIAG_TWO\":{1}}}', toJSON((secrets.CD_DIAG_ONE)), toJSON((secrets.CD_DIAG_TWO))) }}"
       - name: Say whether ci:acceptance wrote a record
         id: record
         shell: bash
@@ -545,7 +545,7 @@ jobs:
           fi
       - name: cd-run ci:non-functional-requirements:<task>
         env:
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: "${{ format('{{\"CD_DIAG_ONE\":{0},\"CD_DIAG_TWO\":{1}}}', toJSON((secrets.CD_DIAG_ONE)), toJSON((secrets.CD_DIAG_TWO))) }}"
           CD_PATH_FILTER_READS: ${{ '' }}
           TASK: ${{ matrix.task }}
         run: |
@@ -660,12 +660,12 @@ jobs:
         run: cd-deploy-event
       - run: cd-path-filter trace non-functional-requirements -- cd-run ci:non-functional-requirements
         env:
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: "${{ format('{{\"CD_DIAG_ONE\":{0},\"CD_DIAG_TWO\":{1}}}', toJSON((secrets.CD_DIAG_ONE)), toJSON((secrets.CD_DIAG_TWO))) }}"
           CD_PATH_FILTER_READS: ${{ '' }}
 
   non-functional-requirements-alternate-runner:
     name: "ci:non-functional-requirements on the alternate runner"
-    runs-on: ${{ '' || 'ubuntu-24.04' || 'nix-host-1cpu-2gb' }}
+    runs-on: ${{ 'ubuntu-24.04' }}
     needs: [deploy, acceptance, non-functional-requirements-tasks]
     if: "!cancelled() && needs.deploy.result == 'success' && needs.deploy.outputs.skip != 'true' && needs.acceptance.result != 'failure' && needs.acceptance.result != 'cancelled' && needs.deploy.outputs.non-functional-requirements-path-filter != 'skip' && needs.deploy.outputs.alternate-runner == 'true'"
     timeout-minutes: ${{ 45 }}
@@ -772,7 +772,7 @@ jobs:
         run: cd-deploy-event
       - run: cd-path-filter trace non-functional-requirements -- cd-run ci:non-functional-requirements
         env:
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: "${{ format('{{\"CD_DIAG_ONE\":{0},\"CD_DIAG_TWO\":{1}}}', toJSON((secrets.CD_DIAG_ONE)), toJSON((secrets.CD_DIAG_TWO))) }}"
           CD_PATH_FILTER_READS: ${{ '' }}
 
   end-of-run:
@@ -1071,7 +1071,7 @@ jobs:
           CI_ENTRY_POINT: promotion
           CI_ENVIRONMENT: stable
           CI_RELEASE: ${{ steps.cut.outputs.tag }}
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: "${{ format('{{\"CD_DIAG_ONE\":{0},\"CD_DIAG_TWO\":{1}}}', toJSON((secrets.CD_DIAG_ONE)), toJSON((secrets.CD_DIAG_TWO))) }}"
         run: cd-run ci:deploy
       - name: "serve the source archive at the environment tag's release"
         if: steps.cut.outputs.tag != ''

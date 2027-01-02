@@ -1,4 +1,4 @@
-# rendered by cd-forge-workflows from rob/continuous-delivery/.cd/workflows/promotion.yml@006981b4fd44f49ffc1df502c0c0bc57c5f118ad
+# rendered by cd-forge-workflows from rob/continuous-delivery/.cd/workflows/promotion.yml@8e5e8ea65183ff66b8c1cc3aba5bc756115e5837
 name: promotion
 on:
   workflow_dispatch:
@@ -122,7 +122,7 @@ jobs:
         run: cd-forge-api release fetch
       - name: "deploy the release's tree"
         env:
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: "${{ format('{{\"CD_DIAG_ONE\":{0},\"CD_DIAG_TWO\":{1}}}', toJSON((secrets.CD_DIAG_ONE)), toJSON((secrets.CD_DIAG_TWO))) }}"
         run: |
           set -eu
           release=$(git rev-parse --verify --quiet "refs/tags/$CI_RELEASE^{commit}") || {
