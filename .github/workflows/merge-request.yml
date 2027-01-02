@@ -275,7 +275,7 @@ jobs:
         id: stage
         if: steps.carried.outputs.skip != 'true' && steps.writeback.outputs.skip != 'true'
         env:
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: '{}'
           CD_PIPELINE_SPLIT_COMMIT: ${{ '' }}
         run: |
           started=$(date +%s)
@@ -412,7 +412,7 @@ jobs:
           git rev-parse --verify refs/cd-head
       - name: cd-run ci:commit:<task> after the ci:commit tasks it runs after, recording its own seconds for time-budget-stop
         env:
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: '{}'
           CD_RUN_MODE: before
           TASK: ${{ matrix.task }}
         run: |
@@ -545,10 +545,10 @@ jobs:
         run: cd-forge-secret REGISTRY_KEY_BASE64 "$CD_REGISTRY_KEY_SECRET" -- cd-registry-credential
       - run: cd-run ci:artifact
         env:
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: '{}'
       - run: cd-run ci:deploy
         env:
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: '{}'
       - name: Pass the deploy event to the gate verbs as a job output
         id: event
         run: printf 'deploy-event=%s\n' "$(jq -c . .ci/deploy-event.json)" >>"$GITHUB_OUTPUT"
@@ -682,7 +682,7 @@ jobs:
           fi
       - name: cd-run ci:acceptance:<task>, teeing its log into .ci/acceptance
         env:
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: '{}'
           TASK: ${{ matrix.task }}
         run: |
           mkdir -p .ci/acceptance
@@ -889,7 +889,7 @@ jobs:
       - name: cd-run ci:acceptance, recording its own seconds for time-budget-stop
         id: stage
         env:
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: '{}'
         run: |
           started=$(date +%s)
           for file in .ci/acceptance/*.started; do

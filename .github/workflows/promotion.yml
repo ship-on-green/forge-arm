@@ -122,7 +122,7 @@ jobs:
         run: cd-forge-api release fetch
       - name: "deploy the release's tree"
         env:
-          CD_SECRETS: ${{ toJSON(secrets) }}
+          CD_SECRETS: '{}'
         run: |
           set -eu
           release=$(git rev-parse --verify --quiet "refs/tags/$CI_RELEASE^{commit}") || {
