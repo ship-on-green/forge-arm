@@ -1,0 +1,602 @@
+== arm: rc=0
+forge-arm: arming rob/new-pytest through @FORGE@/api/v1
+forge-arm: repository rob/new-pytest: exists, taken as it is
+forge-arm: devenv.yaml is absent on main: seeding the devenv, cd-pipeline pinned at v1.99.0
+forge-arm: test suite: main holds a python test suite, so the seed runs it with pytest alone as ci:acceptance and under coverage as cd-pipeline.coverage.run. Add the packages its tests import to devenv.nix.
+forge-arm: file .gitignore: left alone on main. Its default classification is production, so a line added to it would make the seed pull request owe a coverage record; ignore .devenv/ in a pull request of its own.
+forge-arm: locking the devenv inputs
+forge-arm: the seed gives the acknowledgement-gate profile cd-acknowledgement-gate
+forge-arm: callers are rendered by /nix/store/<cd-builtins>/bin/cd-forge-workflows, from the seed's devenv shell
+forge-arm: file .forgejo/workflows/gates.yml: missing on main, and a caller of .cd/workflows/gates.yml at <cd-rev> goes in the seed pull request, not to main: main holds no devenv.nix yet, and the gate realises the devenv shell of main, so there it would fail on every pull request until the seed merges
+forge-arm: file .forgejo/workflows/merge-request.yml: a caller of .cd/workflows/merge-request.yml at <cd-rev>
+forge-arm: file .forgejo/workflows/main.yml: missing on main, so a caller of .cd/workflows/main.yml at <cd-rev> is seeded
+forge-arm: file .forgejo/workflows/release.yml: missing on main, so a caller of .cd/workflows/release.yml at <cd-rev> is seeded
+forge-arm: file .forgejo/workflows/promotion.yml: missing on main, so a caller of .cd/workflows/promotion.yml at <cd-rev> is seeded
+forge-arm: file .forgejo/workflows/update.yml: missing on main, so a caller of .cd/workflows/update.yml at <cd-rev> is seeded
+forge-arm: file cd-pipeline/freeze-manifest.json: a freeze manifest that marks README.md and .gitignore non-production
+forge-arm: secret CD_PIPELINE_TOKEN: none on rob/new-pytest, so there is nothing to delete
+forge-arm: running forge-setup.sh on rob/new-pytest
+forge-setup: applying the adoption contract's forge lines to rob/new-pytest through @FORGE@/api/v1
+forge-setup: label needs-rebase: created
+forge-setup: label in-merge-train: created
+forge-setup: label merge-train-failed: created
+forge-setup: label alternate-runner: created
+forge-setup: collaborator cd-pipeline: permission: created ("write")
+forge-setup: collaborator cd-renovate: permission: created ("write")
+forge-setup: collaborator rob-bot: permission: created ("write")
+forge-setup: repository rob/new-pytest: default_merge_style: updated from "merge" to "fast-forward-only"
+forge-setup: repository rob/new-pytest: allow_fast_forward_only_merge: unchanged (true)
+forge-setup: repository rob/new-pytest: allow_squash_merge: updated from true to false
+forge-setup: repository rob/new-pytest: allow_merge_commits: updated from true to false
+forge-setup: repository rob/new-pytest: allow_rebase: updated from true to false
+forge-setup: repository rob/new-pytest: allow_rebase_explicit: updated from true to false
+forge-setup: NOTE: .forgejo/workflows/gates.yml is not on main, so 'gates / cd-gates (pull_request_target)' cannot report there and main does not require it (a requirement already there is dropped). This run does not bootstrap the file: land the gates.yml caller that cd-forge-workflows write writes on main, or merge the seed pull request, then run this command again and it adds the requirement.
+forge-setup: NOTE: .forgejo/workflows/freeze-gate.yml is not on main, so 'freeze-gate / cd-freeze-gate (pull_request_target)' cannot report there and main does not require it (a requirement already there is dropped). This run does not bootstrap the file: land the freeze-gate.yml caller that cd-forge-workflows write writes on main, then run this command again and it adds the requirement.
+forge-setup: NOTE: .forgejo/workflows/merge-train-gate.yml is not on main, so 'merge-train-gate / cd-merge-train-gate (pull_request_target)' cannot report there and main does not require it (a requirement already there is dropped). This run does not bootstrap the file: land the merge-train-gate.yml caller that cd-forge-workflows write writes on main, then run this command again and it adds the requirement.
+forge-setup: NOTE: .forgejo/workflows/merge-request-title.yml is not on main, so 'merge-request-title / ci:commit:merge-request-title (pull_request)' cannot report there and main does not require it (a requirement already there is dropped). This run does not bootstrap the file: land the merge-request-title.yml caller that cd-forge-workflows write writes on main, then run this command again and it adds the requirement.
+forge-setup: NOTE: .forgejo/workflows/update.yml is not on main, so main has no merge queue and 'merge-request / ci:acceptance (pull_request)' refuses on every pull request run. Until the file is there main requires 'merge-request / ci:commit (pull_request)' in its place (a 'merge-request / ci:acceptance (pull_request)' requirement already there is dropped). Land the seed pull request, then run this command again and it requires 'merge-request / ci:acceptance (pull_request)'.
+forge-setup: branch protection main: enable_push: created (true)
+forge-setup: branch protection main: enable_push_whitelist: created (true)
+forge-setup: branch protection main: push_whitelist_usernames: created (["cd-pipeline"])
+forge-setup: branch protection main: push_whitelist_teams: created ([])
+forge-setup: branch protection main: block_on_outdated_branch: created (true)
+forge-setup: branch protection main: enable_status_check: created (true)
+forge-setup: branch protection main: status_check_contexts: created (["merge-request / ci:commit (pull_request)"])
+forge-setup: branch protection main: block_on_rejected_reviews: created (true)
+forge-setup: branch protection releasable: enable_push: created (true)
+forge-setup: branch protection releasable: enable_push_whitelist: created (true)
+forge-setup: branch protection releasable: push_whitelist_usernames: created (["cd-pipeline"])
+forge-setup: branch protection releasable: push_whitelist_teams: created ([])
+forge-setup: tag protection v*: whitelist_usernames: created (["cd-pipeline"])
+forge-setup: tag protection v*: whitelist_teams: created ([])
+forge-setup: no environment tag was given, so no environment tag is protected (contract line 10)
+
+forge-setup: 1 setting(s) unchanged, 21 created, 5 updated, 0 left as they are beyond the contract, 0 left as they are looser than the contract
+forge-setup: the forge holds every setting this run wrote
+forge-arm: branch forge-arm-seed: created from main
+forge-arm: file devenv.nix: created on forge-arm-seed
+forge-arm: file devenv.lock: created on forge-arm-seed
+forge-arm: file devenv.yaml: created on forge-arm-seed
+forge-arm: file .forgejo/workflows/gates.yml: created on forge-arm-seed
+forge-arm: file .forgejo/workflows/merge-request.yml: created on forge-arm-seed
+forge-arm: file .forgejo/workflows/main.yml: created on forge-arm-seed
+forge-arm: file .forgejo/workflows/release.yml: created on forge-arm-seed
+forge-arm: file .forgejo/workflows/promotion.yml: created on forge-arm-seed
+forge-arm: file .forgejo/workflows/update.yml: created on forge-arm-seed
+forge-arm: file cd-pipeline/freeze-manifest.json: created on forge-arm-seed
+forge-arm: seed pull request #1: opened at @FORGE@/rob/new-pytest/pulls/1
+forge-arm: merge the seed pull request through the required checks of rob/new-pytest, then run this command again: forge-setup.sh then requires the gate job, whose workflow file the merge puts on main.
+
+== files on main after arm
+README.md:
+  | # new-pytest
+  | 
+tests/test_lab.py: as the fixture
+== files forge-arm-seed changes from main after arm
+.forgejo/workflows/gates.yml:
+  | name: gates
+  | on:
+  |   pull_request_target:
+  |     types: [opened, synchronize, reopened, edited, labeled]
+  | concurrency:
+  |   group: gates-${{ github.event.pull_request.number }}
+  |   cancel-in-progress: true
+  | jobs:
+  |   cd-pipeline:
+  |     uses: rob/continuous-delivery/.cd/workflows/gates.yml@<cd-rev>
+  |     with:
+  |       gate-reviewer: cd-pipeline
+  |       runs-on: nix-host-1cpu-2gb
+.forgejo/workflows/main.yml:
+  | name: main
+  | on:
+  |   push:
+  |     branches: [main]
+  |   workflow_dispatch: {}
+  | concurrency:
+  |   group: cd-environment-dev
+  |   cancel-in-progress: false
+  | jobs:
+  |   cd-pipeline:
+  |     uses: rob/continuous-delivery/.cd/workflows/main.yml@<cd-rev>
+  |     with:
+  |       non-functional-requirements-timeout-minutes: 45
+  |       runs-on: nix-host-1cpu-2gb
+.forgejo/workflows/merge-request.yml:
+  | name: merge-request
+  | on:
+  |   pull_request:
+  |     types: [opened, synchronize, reopened]
+  | concurrency:
+  |   group: cd-environment-pr-${{ github.event.pull_request.number }}
+  |   cancel-in-progress: ${{ github.event.action != 'reopened' }}
+  | jobs:
+  |   cd-pipeline:
+  |     uses: rob/continuous-delivery/.cd/workflows/merge-request.yml@<cd-rev>
+  |     with:
+  |       acceptance-budget: "600"
+  |       commit-budget: "300"
+  |       gate-reviewer: cd-pipeline
+  |       runs-on: nix-host-1cpu-2gb
+.forgejo/workflows/promotion.yml:
+  | name: promotion
+  | on:
+  |   workflow_dispatch:
+  |     inputs:
+  |       release:
+  |         description: Release to promote
+  |         required: true
+  |         type: string
+  |       target:
+  |         description: Environment to promote into
+  |         required: true
+  |         type: string
+  | concurrency:
+  |   group: cd-environment-${{ inputs.target }}
+  |   cancel-in-progress: false
+  | jobs:
+  |   cd-pipeline:
+  |     uses: rob/continuous-delivery/.cd/workflows/promotion.yml@<cd-rev>
+  |     with:
+  |       release: ${{ inputs.release }}
+  |       runs-on: nix-host-1cpu-2gb
+  |       target: ${{ inputs.target }}
+.forgejo/workflows/release.yml:
+  | name: release
+  | on:
+  |   workflow_dispatch: {}
+  | concurrency:
+  |   group: cd-release
+  |   cancel-in-progress: false
+  | jobs:
+  |   cd-pipeline:
+  |     uses: rob/continuous-delivery/.cd/workflows/release.yml@<cd-rev>
+  |     with:
+  |       runs-on: nix-host-1cpu-2gb
+.forgejo/workflows/update.yml:
+  | name: update
+  | on:
+  |   schedule: [{cron: 40 5 * * *}]
+  |   workflow_dispatch: {}
+  | concurrency:
+  |   group: cd-update
+  |   cancel-in-progress: false
+  | jobs:
+  |   cd-pipeline:
+  |     uses: rob/continuous-delivery/.cd/workflows/update.yml@<cd-rev>
+  |     with:
+  |       runs-on: nix-host-1cpu-2gb
+cd-pipeline/freeze-manifest.json:
+  | [
+  |   { "glob": "README.md", "category": "non-production" },
+  |   { "glob": ".gitignore", "category": "non-production" }
+  | ]
+devenv.lock: inputs cd-pipeline devenv nixpkgs nixpkgs-src; cd-pipeline locked at <cd-rev> refs/tags/v1.99.0 from @FORGE@/rob/continuous-delivery
+devenv.nix:
+  | { pkgs, lib, config, ... }:
+  | let
+  |   coverageScript = lib.getExe config.cd-pipeline.coverage.scripts.python.pytest;
+  | in
+  | {
+  |   # ci:acceptance reads and writes its record in the registry with skopeo, and a devenv shell holds
+  |   # none until the repo asks for one.
+  |   packages = [ pkgs.skopeo (pkgs.python3.withPackages (ps: [ ps.coverage ps.pytest ])) ];
+  | 
+  |   cd-pipeline = {
+  |     records.prefix = "europe-west1-docker.pkg.dev/ai-ci-pipeline";
+  |     records.namespace = "new-pytest";
+  | 
+  |     # The seeded merge-request caller runs all five verbs, and a verb left at its default exits 1
+  |     # with "not implemented", so every verb is either null (opted out, exits 0) or live. commit is
+  |     # always live: commit = { } runs the checks the module builds in (secret-scan, ignored-files,
+  |     # forge-workflows, merge-request-title and the language checks), and every repo runs them from
+  |     # its first pull request. The required ci:acceptance also refuses a repo whose module generates
+  |     # no ci:acceptance:spec-reach, and the module generates that only for a live acceptance, which
+  |     # in turn needs a servingCheck.
+  |     # forge-arm found a python test suite on main. ci:acceptance runs it with pytest alone, and
+  |     # coverage.run runs the same script under coverage in the substitute run,
+  |     # where spec reach reads the LCOV it writes, so a pull request that changes production code is
+  |     # measured against these tests. Add the packages the tests import to packages above.
+  |     # servingCheck exits 0 without checking anything: replace it when the repo deploys.
+  |     servingCheck = "exit 0";
+  | 
+  |     coverage.run = [ coverageScript ];
+  | 
+  |     # The shell gets python from packages, not languages.python, so ci:commit:python-lint
+  |     # is on only when asked for. Configure its rules in ruff.toml or [tool.ruff].
+  |     languageChecks.python.lint.enable = true;
+  | 
+  |     verbs = {
+  |       commit = { };
+  |       artifact = null;
+  |       deploy = null;
+  |       non-functional-requirements = null;
+  |       acceptance.tasks.suite.exec = coverageScript;
+  |     };
+  |   };
+  | }
+devenv.yaml:
+  | # yaml-language-server: $schema=https://devenv.sh/devenv.schema.json
+  | inputs:
+  |   nixpkgs:
+  |     url: github:cachix/devenv-nixpkgs/rolling
+  |   devenv:
+  |     url: github:cachix/devenv?dir=src/modules
+  |   cd-pipeline:
+  |     url: git+@FORGE@/rob/continuous-delivery?ref=refs/tags/v1.99.0
+  |     flake: false
+  | imports:
+  |   - cd-pipeline/nix
+  | require_version: ">=2.1.2, <3"
+
+== arm again, seed pull request #1 open: rc=0
+forge-arm: arming rob/new-pytest through @FORGE@/api/v1
+forge-arm: repository rob/new-pytest: exists, taken as it is
+forge-arm: devenv.yaml is absent on main: seeding the devenv, cd-pipeline pinned at v1.99.0
+forge-arm: test suite: main holds a python test suite, so the seed runs it with pytest alone as ci:acceptance and under coverage as cd-pipeline.coverage.run. Add the packages its tests import to devenv.nix.
+forge-arm: file .gitignore: left alone on main. Its default classification is production, so a line added to it would make the seed pull request owe a coverage record; ignore .devenv/ in a pull request of its own.
+forge-arm: locking the devenv inputs
+forge-arm: the seed gives the acknowledgement-gate profile cd-acknowledgement-gate
+forge-arm: callers are rendered by /nix/store/<cd-builtins>/bin/cd-forge-workflows, from the seed's devenv shell
+forge-arm: file .forgejo/workflows/gates.yml: missing on main, and a caller of .cd/workflows/gates.yml at <cd-rev> goes in the seed pull request, not to main: main holds no devenv.nix yet, and the gate realises the devenv shell of main, so there it would fail on every pull request until the seed merges
+forge-arm: file .forgejo/workflows/merge-request.yml: a caller of .cd/workflows/merge-request.yml at <cd-rev>
+forge-arm: file .forgejo/workflows/main.yml: missing on main, so a caller of .cd/workflows/main.yml at <cd-rev> is seeded
+forge-arm: file .forgejo/workflows/release.yml: missing on main, so a caller of .cd/workflows/release.yml at <cd-rev> is seeded
+forge-arm: file .forgejo/workflows/promotion.yml: missing on main, so a caller of .cd/workflows/promotion.yml at <cd-rev> is seeded
+forge-arm: file .forgejo/workflows/update.yml: missing on main, so a caller of .cd/workflows/update.yml at <cd-rev> is seeded
+forge-arm: file cd-pipeline/freeze-manifest.json: a freeze manifest that marks README.md and .gitignore non-production
+forge-arm: secret CD_PIPELINE_TOKEN: none on rob/new-pytest, so there is nothing to delete
+forge-arm: running forge-setup.sh on rob/new-pytest
+forge-setup: applying the adoption contract's forge lines to rob/new-pytest through @FORGE@/api/v1
+forge-setup: label needs-rebase: unchanged
+forge-setup: label in-merge-train: unchanged
+forge-setup: label merge-train-failed: unchanged
+forge-setup: label alternate-runner: unchanged
+forge-setup: collaborator cd-pipeline: permission: unchanged ("write")
+forge-setup: collaborator cd-renovate: permission: unchanged ("write")
+forge-setup: collaborator rob-bot: permission: unchanged ("write")
+forge-setup: repository rob/new-pytest: default_merge_style: unchanged ("fast-forward-only")
+forge-setup: repository rob/new-pytest: allow_fast_forward_only_merge: unchanged (true)
+forge-setup: repository rob/new-pytest: allow_squash_merge: unchanged (false)
+forge-setup: repository rob/new-pytest: allow_merge_commits: unchanged (false)
+forge-setup: repository rob/new-pytest: allow_rebase: unchanged (false)
+forge-setup: repository rob/new-pytest: allow_rebase_explicit: unchanged (false)
+forge-setup: NOTE: .forgejo/workflows/gates.yml is not on main, so 'gates / cd-gates (pull_request_target)' cannot report there and main does not require it (a requirement already there is dropped). This run does not bootstrap the file: land the gates.yml caller that cd-forge-workflows write writes on main, or merge the seed pull request, then run this command again and it adds the requirement.
+forge-setup: NOTE: .forgejo/workflows/freeze-gate.yml is not on main, so 'freeze-gate / cd-freeze-gate (pull_request_target)' cannot report there and main does not require it (a requirement already there is dropped). This run does not bootstrap the file: land the freeze-gate.yml caller that cd-forge-workflows write writes on main, then run this command again and it adds the requirement.
+forge-setup: NOTE: .forgejo/workflows/merge-train-gate.yml is not on main, so 'merge-train-gate / cd-merge-train-gate (pull_request_target)' cannot report there and main does not require it (a requirement already there is dropped). This run does not bootstrap the file: land the merge-train-gate.yml caller that cd-forge-workflows write writes on main, then run this command again and it adds the requirement.
+forge-setup: NOTE: .forgejo/workflows/merge-request-title.yml is not on main, so 'merge-request-title / ci:commit:merge-request-title (pull_request)' cannot report there and main does not require it (a requirement already there is dropped). This run does not bootstrap the file: land the merge-request-title.yml caller that cd-forge-workflows write writes on main, then run this command again and it adds the requirement.
+forge-setup: NOTE: .forgejo/workflows/update.yml is not on main, so main has no merge queue and 'merge-request / ci:acceptance (pull_request)' refuses on every pull request run. Until the file is there main requires 'merge-request / ci:commit (pull_request)' in its place (a 'merge-request / ci:acceptance (pull_request)' requirement already there is dropped). Land the seed pull request, then run this command again and it requires 'merge-request / ci:acceptance (pull_request)'.
+forge-setup: branch protection main: enable_push: unchanged (true)
+forge-setup: branch protection main: enable_push_whitelist: unchanged (true)
+forge-setup: branch protection main: push_whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: branch protection main: push_whitelist_teams: unchanged ([])
+forge-setup: branch protection main: block_on_outdated_branch: unchanged (true)
+forge-setup: branch protection main: enable_status_check: unchanged (true)
+forge-setup: branch protection main: status_check_contexts: unchanged (["merge-request / ci:commit (pull_request)"])
+forge-setup: branch protection main: block_on_rejected_reviews: unchanged (true)
+forge-setup: branch protection releasable: enable_push: unchanged (true)
+forge-setup: branch protection releasable: enable_push_whitelist: unchanged (true)
+forge-setup: branch protection releasable: push_whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: branch protection releasable: push_whitelist_teams: unchanged ([])
+forge-setup: tag protection v*: whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: tag protection v*: whitelist_teams: unchanged ([])
+forge-setup: no environment tag was given, so no environment tag is protected (contract line 10)
+
+forge-setup: 27 setting(s) unchanged, 0 created, 0 updated, 0 left as they are beyond the contract, 0 left as they are looser than the contract
+forge-setup: the forge holds every setting this run wrote
+forge-arm: branch forge-arm-seed: holds the open seed pull request, so it is updated
+forge-arm: file devenv.nix: unchanged on forge-arm-seed
+forge-arm: file devenv.lock: unchanged on forge-arm-seed
+forge-arm: file devenv.yaml: unchanged on forge-arm-seed
+forge-arm: file .forgejo/workflows/gates.yml: unchanged on forge-arm-seed
+forge-arm: file .forgejo/workflows/merge-request.yml: unchanged on forge-arm-seed
+forge-arm: file .forgejo/workflows/main.yml: unchanged on forge-arm-seed
+forge-arm: file .forgejo/workflows/release.yml: unchanged on forge-arm-seed
+forge-arm: file .forgejo/workflows/promotion.yml: unchanged on forge-arm-seed
+forge-arm: file .forgejo/workflows/update.yml: unchanged on forge-arm-seed
+forge-arm: file cd-pipeline/freeze-manifest.json: unchanged on forge-arm-seed
+forge-arm: seed pull request #1: already open at @FORGE@/rob/new-pytest/pulls/1, updated
+forge-arm: merge the seed pull request through the required checks of rob/new-pytest, then run this command again: forge-setup.sh then requires the gate job, whose workflow file the merge puts on main.
+
+== fast-forward-only merge of seed pull request #1 as rob: HTTP 200
+
+== arm after the merge: rc=0
+forge-arm: arming rob/new-pytest through @FORGE@/api/v1
+forge-arm: repository rob/new-pytest: exists, taken as it is
+forge-arm: file devenv.yaml: left as it is (cd-pipeline pinned at v1.99.0)
+forge-arm: file devenv.lock: left as it is (cd-pipeline locked at <cd-rev>, v1.67.0 or later, so it holds every callee the callers need)
+forge-arm: file devenv.nix: records config left as it is (records.prefix europe-west1-docker.pkg.dev/ai-ci-pipeline, records.namespace new-pytest)
+forge-arm: file .forgejo/workflows/gates.yml: left as it is
+forge-arm: file .forgejo/workflows/merge-request.yml: left as it is
+forge-arm: file .forgejo/workflows/main.yml: left as it is
+forge-arm: file .forgejo/workflows/release.yml: left as it is
+forge-arm: file .forgejo/workflows/promotion.yml: left as it is
+forge-arm: file .forgejo/workflows/update.yml: left as it is
+forge-arm: file cd-pipeline/freeze-manifest.json: left as it is
+forge-arm: secret CD_PIPELINE_TOKEN: none on rob/new-pytest, so there is nothing to delete
+forge-arm: running forge-setup.sh on rob/new-pytest
+forge-setup: applying the adoption contract's forge lines to rob/new-pytest through @FORGE@/api/v1
+forge-setup: label needs-rebase: unchanged
+forge-setup: label in-merge-train: unchanged
+forge-setup: label merge-train-failed: unchanged
+forge-setup: label alternate-runner: unchanged
+forge-setup: collaborator cd-pipeline: permission: unchanged ("write")
+forge-setup: collaborator cd-renovate: permission: unchanged ("write")
+forge-setup: collaborator rob-bot: permission: unchanged ("write")
+forge-setup: repository rob/new-pytest: default_merge_style: unchanged ("fast-forward-only")
+forge-setup: repository rob/new-pytest: allow_fast_forward_only_merge: unchanged (true)
+forge-setup: repository rob/new-pytest: allow_squash_merge: unchanged (false)
+forge-setup: repository rob/new-pytest: allow_merge_commits: unchanged (false)
+forge-setup: repository rob/new-pytest: allow_rebase: unchanged (false)
+forge-setup: repository rob/new-pytest: allow_rebase_explicit: unchanged (false)
+forge-setup: .forgejo/workflows/gates.yml is on main, so main requires 'gates / cd-gates (pull_request_target)'
+forge-setup: .forgejo/workflows/update.yml is on main, so main requires 'merge-request / ci:acceptance (pull_request)' (a 'merge-request / ci:commit (pull_request)' requirement there is dropped)
+forge-setup: branch protection main: enable_push: unchanged (true)
+forge-setup: branch protection main: enable_push_whitelist: unchanged (true)
+forge-setup: branch protection main: push_whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: branch protection main: push_whitelist_teams: unchanged ([])
+forge-setup: branch protection main: block_on_outdated_branch: unchanged (true)
+forge-setup: branch protection main: enable_status_check: unchanged (true)
+forge-setup: branch protection main: status_check_contexts: updated from ["merge-request / ci:commit (pull_request)"] to ["gates / cd-gates (pull_request_target)","merge-request / ci:acceptance (pull_request)"]
+forge-setup: branch protection main: block_on_rejected_reviews: unchanged (true)
+forge-setup: branch protection releasable: enable_push: unchanged (true)
+forge-setup: branch protection releasable: enable_push_whitelist: unchanged (true)
+forge-setup: branch protection releasable: push_whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: branch protection releasable: push_whitelist_teams: unchanged ([])
+forge-setup: tag protection v*: whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: tag protection v*: whitelist_teams: unchanged ([])
+forge-setup: no environment tag was given, so no environment tag is protected (contract line 10)
+
+forge-setup: 26 setting(s) unchanged, 0 created, 1 updated, 0 left as they are beyond the contract, 0 left as they are looser than the contract
+forge-setup: the forge holds every setting this run wrote
+forge-arm: rob/new-pytest is armed
+
+== files on main after arm after the merge
+.forgejo/workflows/gates.yml:
+  | name: gates
+  | on:
+  |   pull_request_target:
+  |     types: [opened, synchronize, reopened, edited, labeled]
+  | concurrency:
+  |   group: gates-${{ github.event.pull_request.number }}
+  |   cancel-in-progress: true
+  | jobs:
+  |   cd-pipeline:
+  |     uses: rob/continuous-delivery/.cd/workflows/gates.yml@<cd-rev>
+  |     with:
+  |       gate-reviewer: cd-pipeline
+  |       runs-on: nix-host-1cpu-2gb
+.forgejo/workflows/main.yml:
+  | name: main
+  | on:
+  |   push:
+  |     branches: [main]
+  |   workflow_dispatch: {}
+  | concurrency:
+  |   group: cd-environment-dev
+  |   cancel-in-progress: false
+  | jobs:
+  |   cd-pipeline:
+  |     uses: rob/continuous-delivery/.cd/workflows/main.yml@<cd-rev>
+  |     with:
+  |       non-functional-requirements-timeout-minutes: 45
+  |       runs-on: nix-host-1cpu-2gb
+.forgejo/workflows/merge-request.yml:
+  | name: merge-request
+  | on:
+  |   pull_request:
+  |     types: [opened, synchronize, reopened]
+  | concurrency:
+  |   group: cd-environment-pr-${{ github.event.pull_request.number }}
+  |   cancel-in-progress: ${{ github.event.action != 'reopened' }}
+  | jobs:
+  |   cd-pipeline:
+  |     uses: rob/continuous-delivery/.cd/workflows/merge-request.yml@<cd-rev>
+  |     with:
+  |       acceptance-budget: "600"
+  |       commit-budget: "300"
+  |       gate-reviewer: cd-pipeline
+  |       runs-on: nix-host-1cpu-2gb
+.forgejo/workflows/promotion.yml:
+  | name: promotion
+  | on:
+  |   workflow_dispatch:
+  |     inputs:
+  |       release:
+  |         description: Release to promote
+  |         required: true
+  |         type: string
+  |       target:
+  |         description: Environment to promote into
+  |         required: true
+  |         type: string
+  | concurrency:
+  |   group: cd-environment-${{ inputs.target }}
+  |   cancel-in-progress: false
+  | jobs:
+  |   cd-pipeline:
+  |     uses: rob/continuous-delivery/.cd/workflows/promotion.yml@<cd-rev>
+  |     with:
+  |       release: ${{ inputs.release }}
+  |       runs-on: nix-host-1cpu-2gb
+  |       target: ${{ inputs.target }}
+.forgejo/workflows/release.yml:
+  | name: release
+  | on:
+  |   workflow_dispatch: {}
+  | concurrency:
+  |   group: cd-release
+  |   cancel-in-progress: false
+  | jobs:
+  |   cd-pipeline:
+  |     uses: rob/continuous-delivery/.cd/workflows/release.yml@<cd-rev>
+  |     with:
+  |       runs-on: nix-host-1cpu-2gb
+.forgejo/workflows/update.yml:
+  | name: update
+  | on:
+  |   schedule: [{cron: 40 5 * * *}]
+  |   workflow_dispatch: {}
+  | concurrency:
+  |   group: cd-update
+  |   cancel-in-progress: false
+  | jobs:
+  |   cd-pipeline:
+  |     uses: rob/continuous-delivery/.cd/workflows/update.yml@<cd-rev>
+  |     with:
+  |       runs-on: nix-host-1cpu-2gb
+README.md:
+  | # new-pytest
+  | 
+cd-pipeline/freeze-manifest.json:
+  | [
+  |   { "glob": "README.md", "category": "non-production" },
+  |   { "glob": ".gitignore", "category": "non-production" }
+  | ]
+devenv.lock: inputs cd-pipeline devenv nixpkgs nixpkgs-src; cd-pipeline locked at <cd-rev> refs/tags/v1.99.0 from @FORGE@/rob/continuous-delivery
+devenv.nix:
+  | { pkgs, lib, config, ... }:
+  | let
+  |   coverageScript = lib.getExe config.cd-pipeline.coverage.scripts.python.pytest;
+  | in
+  | {
+  |   # ci:acceptance reads and writes its record in the registry with skopeo, and a devenv shell holds
+  |   # none until the repo asks for one.
+  |   packages = [ pkgs.skopeo (pkgs.python3.withPackages (ps: [ ps.coverage ps.pytest ])) ];
+  | 
+  |   cd-pipeline = {
+  |     records.prefix = "europe-west1-docker.pkg.dev/ai-ci-pipeline";
+  |     records.namespace = "new-pytest";
+  | 
+  |     # The seeded merge-request caller runs all five verbs, and a verb left at its default exits 1
+  |     # with "not implemented", so every verb is either null (opted out, exits 0) or live. commit is
+  |     # always live: commit = { } runs the checks the module builds in (secret-scan, ignored-files,
+  |     # forge-workflows, merge-request-title and the language checks), and every repo runs them from
+  |     # its first pull request. The required ci:acceptance also refuses a repo whose module generates
+  |     # no ci:acceptance:spec-reach, and the module generates that only for a live acceptance, which
+  |     # in turn needs a servingCheck.
+  |     # forge-arm found a python test suite on main. ci:acceptance runs it with pytest alone, and
+  |     # coverage.run runs the same script under coverage in the substitute run,
+  |     # where spec reach reads the LCOV it writes, so a pull request that changes production code is
+  |     # measured against these tests. Add the packages the tests import to packages above.
+  |     # servingCheck exits 0 without checking anything: replace it when the repo deploys.
+  |     servingCheck = "exit 0";
+  | 
+  |     coverage.run = [ coverageScript ];
+  | 
+  |     # The shell gets python from packages, not languages.python, so ci:commit:python-lint
+  |     # is on only when asked for. Configure its rules in ruff.toml or [tool.ruff].
+  |     languageChecks.python.lint.enable = true;
+  | 
+  |     verbs = {
+  |       commit = { };
+  |       artifact = null;
+  |       deploy = null;
+  |       non-functional-requirements = null;
+  |       acceptance.tasks.suite.exec = coverageScript;
+  |     };
+  |   };
+  | }
+devenv.yaml:
+  | # yaml-language-server: $schema=https://devenv.sh/devenv.schema.json
+  | inputs:
+  |   nixpkgs:
+  |     url: github:cachix/devenv-nixpkgs/rolling
+  |   devenv:
+  |     url: github:cachix/devenv?dir=src/modules
+  |   cd-pipeline:
+  |     url: git+@FORGE@/rob/continuous-delivery?ref=refs/tags/v1.99.0
+  |     flake: false
+  | imports:
+  |   - cd-pipeline/nix
+  | require_version: ">=2.1.2, <3"
+tests/test_lab.py: as the fixture
+== files forge-arm-seed changes from main after arm after the merge
+
+== forge state
+{
+  "allow_fast_forward_only_merge": true,
+  "allow_merge_commits": false,
+  "allow_rebase": false,
+  "allow_rebase_explicit": false,
+  "allow_squash_merge": false,
+  "default_merge_style": "fast-forward-only"
+}
+collaborators: cd-pipeline cd-renovate rob-bot
+secrets:
+branch protections:
+[
+  {
+    "apply_to_admins": false,
+    "approvals_whitelist_teams": [],
+    "approvals_whitelist_username": [],
+    "block_on_official_review_requests": false,
+    "block_on_outdated_branch": true,
+    "block_on_rejected_reviews": true,
+    "branch_name": "main",
+    "dismiss_stale_approvals": false,
+    "enable_approvals_whitelist": false,
+    "enable_merge_whitelist": false,
+    "enable_push": true,
+    "enable_push_whitelist": true,
+    "enable_status_check": true,
+    "ignore_stale_approvals": false,
+    "merge_whitelist_teams": [],
+    "merge_whitelist_usernames": [],
+    "protected_file_patterns": "",
+    "push_whitelist_deploy_keys": false,
+    "push_whitelist_teams": [],
+    "push_whitelist_usernames": [
+      "cd-pipeline"
+    ],
+    "require_signed_commits": false,
+    "required_approvals": 0,
+    "rule_name": "main",
+    "status_check_contexts": [
+      "gates / cd-gates (pull_request_target)",
+      "merge-request / ci:acceptance (pull_request)"
+    ],
+    "unprotected_file_patterns": ""
+  },
+  {
+    "apply_to_admins": false,
+    "approvals_whitelist_teams": [],
+    "approvals_whitelist_username": [],
+    "block_on_official_review_requests": false,
+    "block_on_outdated_branch": false,
+    "block_on_rejected_reviews": false,
+    "branch_name": "releasable",
+    "dismiss_stale_approvals": false,
+    "enable_approvals_whitelist": false,
+    "enable_merge_whitelist": false,
+    "enable_push": true,
+    "enable_push_whitelist": true,
+    "enable_status_check": false,
+    "ignore_stale_approvals": false,
+    "merge_whitelist_teams": [],
+    "merge_whitelist_usernames": [],
+    "protected_file_patterns": "",
+    "push_whitelist_deploy_keys": false,
+    "push_whitelist_teams": [],
+    "push_whitelist_usernames": [
+      "cd-pipeline"
+    ],
+    "require_signed_commits": false,
+    "required_approvals": 0,
+    "rule_name": "releasable",
+    "status_check_contexts": null,
+    "unprotected_file_patterns": ""
+  }
+]
+tag protections:
+[
+  {
+    "name_pattern": "v*",
+    "whitelist_teams": [],
+    "whitelist_usernames": [
+      "cd-pipeline"
+    ]
+  }
+]
+pull requests:
+#1 closed merged=true by cd-pipeline from forge-arm-seed: ci: seed the devenv and the cd-pipeline workflows

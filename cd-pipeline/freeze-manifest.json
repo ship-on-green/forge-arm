@@ -1,0 +1,11 @@
+[
+  { "glob": "renovate.json", "category": "pipeline" },
+  { "glob": "README.md", "category": "non-production" },
+  { "glob": ".gitignore", "category": "non-production" },
+  { "glob": ".gitattributes", "category": "non-production" },
+  { "glob": "forgejo/*-test.sh", "category": "non-production" },
+  { "glob": "forgejo/forge-arm-test-setup.sh", "category": "non-production" },
+  { "glob": "forgejo/forge-arm-lab.sh", "category": "non-production" },
+  { "glob": "forgejo/forge-arm-lab/**", "category": "non-production" },
+  { "glob": "forgejo/forge-arm-lab/required-contexts.sh", "category": "frozen" }
+]

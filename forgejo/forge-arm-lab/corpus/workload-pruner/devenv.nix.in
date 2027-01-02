@@ -1,0 +1,58 @@
+{ pkgs, lib, config, ... }:
+let
+  # The coverage script of the cd-pipeline module: it runs pytest under coverage, prints one verdict
+  # line per test, and writes LCOV with repo-relative paths to the --lcov path it is given.
+  coverageScript = lib.getExe config.cd-pipeline.coverage.scripts.python;
+in
+{
+  # ci:acceptance reads and writes its record in the registry with skopeo, and a devenv shell holds
+  # none until the repo asks for one. The Python carries what the tests need (tokenizers and jinja2
+  # for the prompt-token count) and what the coverage script needs (coverage and pytest).
+  packages = [
+    pkgs.skopeo
+    (pkgs.python3.withPackages (ps: [
+      ps.coverage
+      ps.jinja2
+      ps.pytest
+      ps.tokenizers
+    ]))
+  ];
+
+  cd-pipeline = {
+    records.prefix = "europe-west1-docker.pkg.dev/ai-ci-pipeline";
+    records.namespace = "workload-pruner";
+
+    # The substitute invocation runs the test suite through the coverage script and writes
+    # .ci/coverage.info, which ci:acceptance:spec-reach reads to judge the changed lines.
+    coverage.run = [ coverageScript "tests" ];
+
+    # Every verb is either null (opted out, exits 0) or live. This repo has a test suite but no
+    # deployed environment, so only ci:acceptance is live. The deployed invocation must judge the
+    # same scenarios as the substitute run, so the acceptance task runs the same script and sends its
+    # LCOV to a scratch path.
+    verbs = {
+      commit = null;
+      artifact = null;
+      deploy = null;
+      non-functional-requirements = null;
+      acceptance.tasks.suite.exec = ''${coverageScript} tests --lcov "$(mktemp -d)/coverage.info"'';
+    };
+
+    # The serving check runs in the project's own shell. This repo has no service, so it checks the
+    # one thing it ships: the version the package reports must be the one written in
+    # workload_pruner/_version.py, the single source, and a missing or blank version fails.
+    servingCheck = ''
+      python3 - <<'PY'
+      import sys
+      import workload_pruner
+      from workload_pruner import _version
+      reported = getattr(workload_pruner, "__version__", None)
+      if not isinstance(reported, str) or not reported.strip():
+          sys.exit("workload_pruner reports no __version__")
+      if reported != _version.__version__:
+          sys.exit(f"workload_pruner reports {reported}, _version.py holds {_version.__version__}")
+      print(f"workload_pruner {reported} matches _version.py")
+      PY
+    '';
+  };
+}

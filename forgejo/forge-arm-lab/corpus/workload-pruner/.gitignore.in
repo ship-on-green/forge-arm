@@ -1,0 +1,8 @@
+.devenv/
+.devenv.flake.nix
+.direnv/
+__pycache__/
+.pytest_cache/
+/runs/
+/work/
+.coverage

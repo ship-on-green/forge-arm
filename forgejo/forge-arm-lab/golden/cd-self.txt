@@ -1,0 +1,190 @@
+== arm: rc=0
+forge-arm: arming rob/continuous-delivery through @FORGE@/api/v1
+forge-arm: repository rob/continuous-delivery: exists, taken as it is
+forge-arm: file devenv.yaml: left as it is (cd-pipeline pinned at <cd-self-pin>)
+forge-arm: file devenv.lock: left as it is (cd-pipeline locked at <cd-self-lock-rev>, v1.67.0 or later, so it holds every callee the callers need)
+forge-arm: file devenv.nix: records config left as it is (records.prefix europe-west1-docker.pkg.dev/ai-ci-pipeline, no namespace, as rob/continuous-delivery keeps)
+forge-arm: file .forgejo/workflows/gates.yml: left as it is
+forge-arm: file .forgejo/workflows/merge-request.yml: left as it is
+forge-arm: file .forgejo/workflows/main.yml: left as it is
+forge-arm: file .forgejo/workflows/release.yml: left as it is
+forge-arm: file .forgejo/workflows/promotion.yml: left as it is
+forge-arm: file .forgejo/workflows/update.yml: left as it is
+forge-arm: file cd-pipeline/freeze-manifest.json: left as it is
+forge-arm: secret CD_PIPELINE_TOKEN: none on rob/continuous-delivery, so there is nothing to delete
+forge-arm: running forge-setup.sh on rob/continuous-delivery
+forge-setup: applying the adoption contract's forge lines to rob/continuous-delivery through @FORGE@/api/v1
+forge-setup: label needs-rebase: created
+forge-setup: label in-merge-train: created
+forge-setup: label merge-train-failed: created
+forge-setup: label alternate-runner: created
+forge-setup: collaborator cd-pipeline: permission: created ("write")
+forge-setup: collaborator cd-renovate: permission: created ("write")
+forge-setup: collaborator rob-bot: permission: created ("write")
+forge-setup: repository rob/continuous-delivery: default_merge_style: updated from "merge" to "fast-forward-only"
+forge-setup: repository rob/continuous-delivery: allow_fast_forward_only_merge: unchanged (true)
+forge-setup: repository rob/continuous-delivery: allow_squash_merge: updated from true to false
+forge-setup: repository rob/continuous-delivery: allow_merge_commits: updated from true to false
+forge-setup: repository rob/continuous-delivery: allow_rebase: updated from true to false
+forge-setup: repository rob/continuous-delivery: allow_rebase_explicit: updated from true to false
+forge-setup: .forgejo/workflows/gates.yml is on main, so main requires 'gates / cd-gates (pull_request_target)'
+forge-setup: .forgejo/workflows/update.yml is on main, so main requires 'merge-request / ci:acceptance (pull_request)' (a 'merge-request / ci:commit (pull_request)' requirement there is dropped)
+forge-setup: branch protection main: enable_push: created (true)
+forge-setup: branch protection main: enable_push_whitelist: created (true)
+forge-setup: branch protection main: push_whitelist_usernames: created (["cd-pipeline"])
+forge-setup: branch protection main: push_whitelist_teams: created ([])
+forge-setup: branch protection main: block_on_outdated_branch: created (true)
+forge-setup: branch protection main: enable_status_check: created (true)
+forge-setup: branch protection main: status_check_contexts: created (["gates / cd-gates (pull_request_target)","merge-request / ci:acceptance (pull_request)"])
+forge-setup: branch protection main: block_on_rejected_reviews: created (true)
+forge-setup: branch protection releasable: enable_push: created (true)
+forge-setup: branch protection releasable: enable_push_whitelist: created (true)
+forge-setup: branch protection releasable: push_whitelist_usernames: created (["cd-pipeline"])
+forge-setup: branch protection releasable: push_whitelist_teams: created ([])
+forge-setup: tag protection v*: whitelist_usernames: created (["cd-pipeline"])
+forge-setup: tag protection v*: whitelist_teams: created ([])
+forge-setup: no environment tag was given, so no environment tag is protected (contract line 10)
+
+forge-setup: 1 setting(s) unchanged, 21 created, 5 updated, 0 left as they are beyond the contract, 0 left as they are looser than the contract
+forge-setup: the forge holds every setting this run wrote
+forge-arm: rob/continuous-delivery is armed
+
+== files on main after arm
+
+== arm again, nothing left to do: rc=0
+forge-arm: arming rob/continuous-delivery through @FORGE@/api/v1
+forge-arm: repository rob/continuous-delivery: exists, taken as it is
+forge-arm: file devenv.yaml: left as it is (cd-pipeline pinned at <cd-self-pin>)
+forge-arm: file devenv.lock: left as it is (cd-pipeline locked at <cd-self-lock-rev>, v1.67.0 or later, so it holds every callee the callers need)
+forge-arm: file devenv.nix: records config left as it is (records.prefix europe-west1-docker.pkg.dev/ai-ci-pipeline, no namespace, as rob/continuous-delivery keeps)
+forge-arm: file .forgejo/workflows/gates.yml: left as it is
+forge-arm: file .forgejo/workflows/merge-request.yml: left as it is
+forge-arm: file .forgejo/workflows/main.yml: left as it is
+forge-arm: file .forgejo/workflows/release.yml: left as it is
+forge-arm: file .forgejo/workflows/promotion.yml: left as it is
+forge-arm: file .forgejo/workflows/update.yml: left as it is
+forge-arm: file cd-pipeline/freeze-manifest.json: left as it is
+forge-arm: secret CD_PIPELINE_TOKEN: none on rob/continuous-delivery, so there is nothing to delete
+forge-arm: running forge-setup.sh on rob/continuous-delivery
+forge-setup: applying the adoption contract's forge lines to rob/continuous-delivery through @FORGE@/api/v1
+forge-setup: label needs-rebase: unchanged
+forge-setup: label in-merge-train: unchanged
+forge-setup: label merge-train-failed: unchanged
+forge-setup: label alternate-runner: unchanged
+forge-setup: collaborator cd-pipeline: permission: unchanged ("write")
+forge-setup: collaborator cd-renovate: permission: unchanged ("write")
+forge-setup: collaborator rob-bot: permission: unchanged ("write")
+forge-setup: repository rob/continuous-delivery: default_merge_style: unchanged ("fast-forward-only")
+forge-setup: repository rob/continuous-delivery: allow_fast_forward_only_merge: unchanged (true)
+forge-setup: repository rob/continuous-delivery: allow_squash_merge: unchanged (false)
+forge-setup: repository rob/continuous-delivery: allow_merge_commits: unchanged (false)
+forge-setup: repository rob/continuous-delivery: allow_rebase: unchanged (false)
+forge-setup: repository rob/continuous-delivery: allow_rebase_explicit: unchanged (false)
+forge-setup: .forgejo/workflows/gates.yml is on main, so main requires 'gates / cd-gates (pull_request_target)'
+forge-setup: .forgejo/workflows/update.yml is on main, so main requires 'merge-request / ci:acceptance (pull_request)' (a 'merge-request / ci:commit (pull_request)' requirement there is dropped)
+forge-setup: branch protection main: enable_push: unchanged (true)
+forge-setup: branch protection main: enable_push_whitelist: unchanged (true)
+forge-setup: branch protection main: push_whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: branch protection main: push_whitelist_teams: unchanged ([])
+forge-setup: branch protection main: block_on_outdated_branch: unchanged (true)
+forge-setup: branch protection main: enable_status_check: unchanged (true)
+forge-setup: branch protection main: status_check_contexts: unchanged (["gates / cd-gates (pull_request_target)","merge-request / ci:acceptance (pull_request)"])
+forge-setup: branch protection main: block_on_rejected_reviews: unchanged (true)
+forge-setup: branch protection releasable: enable_push: unchanged (true)
+forge-setup: branch protection releasable: enable_push_whitelist: unchanged (true)
+forge-setup: branch protection releasable: push_whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: branch protection releasable: push_whitelist_teams: unchanged ([])
+forge-setup: tag protection v*: whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: tag protection v*: whitelist_teams: unchanged ([])
+forge-setup: no environment tag was given, so no environment tag is protected (contract line 10)
+
+forge-setup: 27 setting(s) unchanged, 0 created, 0 updated, 0 left as they are beyond the contract, 0 left as they are looser than the contract
+forge-setup: the forge holds every setting this run wrote
+forge-arm: rob/continuous-delivery is armed
+
+== forge state
+{
+  "allow_fast_forward_only_merge": true,
+  "allow_merge_commits": false,
+  "allow_rebase": false,
+  "allow_rebase_explicit": false,
+  "allow_squash_merge": false,
+  "default_merge_style": "fast-forward-only"
+}
+collaborators: cd-pipeline cd-renovate rob-bot
+secrets:
+branch protections:
+[
+  {
+    "apply_to_admins": false,
+    "approvals_whitelist_teams": [],
+    "approvals_whitelist_username": [],
+    "block_on_official_review_requests": false,
+    "block_on_outdated_branch": true,
+    "block_on_rejected_reviews": true,
+    "branch_name": "main",
+    "dismiss_stale_approvals": false,
+    "enable_approvals_whitelist": false,
+    "enable_merge_whitelist": false,
+    "enable_push": true,
+    "enable_push_whitelist": true,
+    "enable_status_check": true,
+    "ignore_stale_approvals": false,
+    "merge_whitelist_teams": [],
+    "merge_whitelist_usernames": [],
+    "protected_file_patterns": "",
+    "push_whitelist_deploy_keys": false,
+    "push_whitelist_teams": [],
+    "push_whitelist_usernames": [
+      "cd-pipeline"
+    ],
+    "require_signed_commits": false,
+    "required_approvals": 0,
+    "rule_name": "main",
+    "status_check_contexts": [
+      "gates / cd-gates (pull_request_target)",
+      "merge-request / ci:acceptance (pull_request)"
+    ],
+    "unprotected_file_patterns": ""
+  },
+  {
+    "apply_to_admins": false,
+    "approvals_whitelist_teams": [],
+    "approvals_whitelist_username": [],
+    "block_on_official_review_requests": false,
+    "block_on_outdated_branch": false,
+    "block_on_rejected_reviews": false,
+    "branch_name": "releasable",
+    "dismiss_stale_approvals": false,
+    "enable_approvals_whitelist": false,
+    "enable_merge_whitelist": false,
+    "enable_push": true,
+    "enable_push_whitelist": true,
+    "enable_status_check": false,
+    "ignore_stale_approvals": false,
+    "merge_whitelist_teams": [],
+    "merge_whitelist_usernames": [],
+    "protected_file_patterns": "",
+    "push_whitelist_deploy_keys": false,
+    "push_whitelist_teams": [],
+    "push_whitelist_usernames": [
+      "cd-pipeline"
+    ],
+    "require_signed_commits": false,
+    "required_approvals": 0,
+    "rule_name": "releasable",
+    "status_check_contexts": null,
+    "unprotected_file_patterns": ""
+  }
+]
+tag protections:
+[
+  {
+    "name_pattern": "v*",
+    "whitelist_teams": [],
+    "whitelist_usernames": [
+      "cd-pipeline"
+    ]
+  }
+]
+pull requests:

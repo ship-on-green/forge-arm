@@ -1,0 +1,97 @@
+name: forge-arm
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: 'Adopters as rob/name or name, several split by spaces or commas, or all for every armed adopter'
+        type: string
+        required: true
+      agent-user:
+        description: 'Login of the agent bot to add as a write collaborator (blank for rob-bot)'
+        type: string
+        required: false
+      environment-tag:
+        description: 'Environment tags to protect, comma-separated (blank for none)'
+        type: string
+        required: false
+      create:
+        description: 'Create the repository under rob if it does not exist'
+        type: boolean
+        default: false
+
+concurrency:
+  group: forge-arm-${{ inputs.repo }}
+  cancel-in-progress: false
+
+enable-openid-connect: true
+
+defaults:
+  run:
+    shell: devenv shell bash -- -e {0}
+
+jobs:
+  arm:
+    name: "arm the adopter"
+    if: github.actor == 'rob'
+    runs-on: nix-host-1cpu-2gb
+    timeout-minutes: 90
+    steps:
+      - name: "check the repo input"
+        id: check
+        shell: bash
+        env:
+          INPUT: ${{ inputs.repo }}
+        run: |
+          set -euf
+          repos=
+          for item in ${INPUT//,/ }; do
+            case "$item" in
+              */*) repo=$item ;;
+              *) repo=rob/$item ;;
+            esac
+            if ! [[ $repo =~ ^rob/[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]; then
+              echo "::error::repo must be rob/<name> or <name>; got '$item'"
+              exit 1
+            fi
+            repos="${repos:+$repos }$repo"
+          done
+          if [ -z "$repos" ]; then
+            echo "::error::repo must be rob/<name> or <name>; got '$INPUT'"
+            exit 1
+          fi
+          [ "$repos" != rob/all ] || repos=all
+          echo "repo=$repos" >>"$GITHUB_OUTPUT"
+      # forge-arm is private and the job's own token cannot read another private repository, so the checkout
+      # uses the cd-pipeline user's token.
+      - name: "check out forge-arm at the stable tag"
+        uses: actions/checkout@v4
+        with:
+          repository: rob/forge-arm
+          ref: refs/tags/stable
+          token: ${{ secrets.CD_PIPELINE_TOKEN }}
+          persist-credentials: false
+      - name: "mint the setup JWT"
+        run: CD_PIPELINE_INTEGRATION_AUDIENCE=REPLACE-WITH-AUDIENCE cd-pipeline-credential
+      - name: "arm ${{ inputs.repo }} and report the seed pull requests"
+        env:
+          REPO: ${{ steps.check.outputs.repo }}
+          AGENT_USER: ${{ inputs.agent-user }}
+          ENVIRONMENT_TAG: ${{ inputs.environment-tag }}
+          CREATE: ${{ inputs.create }}
+          PIPELINE_TOKEN_VALUE: ${{ secrets.CD_PIPELINE_TOKEN }}
+        run: |
+          set -eu
+          echo "forge-arm at $(git rev-parse HEAD)"
+          FORGE_ADMIN_TOKEN=$(git config --local --get http.extraHeader |
+            sed -n 's/^Authorization: Bearer //p')
+          test -n "$FORGE_ADMIN_TOKEN"
+          export FORGE_ADMIN_TOKEN
+          args=()
+          [ -z "$ENVIRONMENT_TAG" ] || args+=(--environment-tag "$ENVIRONMENT_TAG")
+          [ "$CREATE" != true ] || args+=(--create)
+          read -ra repos <<<"$REPO"
+          bash forgejo/forge-arm-batch.sh "${args[@]}" "${repos[@]}"
+      - name: "drop the JWT from the checkout"
+        if: always()
+        run: git config --local --unset-all http.extraHeader || true

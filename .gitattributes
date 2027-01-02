@@ -1,0 +1,2 @@
+forgejo/forge-arm-lab/golden/** -whitespace
+forgejo/forge-arm-lab/corpus/**/*.lock.in -whitespace

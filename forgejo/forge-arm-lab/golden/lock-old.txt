@@ -1,0 +1,323 @@
+== arm: rc=0
+forge-arm: arming rob/lock-old through @FORGE@/api/v1
+forge-arm: repository rob/lock-old: exists, taken as it is
+forge-arm: file devenv.yaml: left as it is (cd-pipeline pinned at v1.67.0)
+forge-arm: file devenv.lock: locks cd-pipeline at 8d6166029d910a5011f82c25a841914031d4ef94, older than v1.67.0, the first release that holds .cd/workflows/gates.yml, which the gates caller needs. Its cd-pipeline input is updated to the ref devenv.yaml names.
+forge-arm: file devenv.lock: cd-pipeline moves from 8d6166029d910a5011f82c25a841914031d4ef94 to fc7b96b0bc5e51a426996bdec821ab0d6fb90ccb
+forge-arm: file devenv.nix: records config left as it is (records.prefix europe-west1-docker.pkg.dev/ai-ci-pipeline, records.namespace fos-rulings-research)
+forge-arm: callers are rendered by /nix/store/<cd-builtins>/bin/cd-forge-workflows, from the devenv shell of the devenv.lock on main
+forge-arm: file .forgejo/workflows/gates.yml: missing on main, and a caller of .cd/workflows/gates.yml at fc7b96b0bc5e51a426996bdec821ab0d6fb90ccb goes in the seed pull request, not to main: it goes beside the updated devenv.lock: on main it would run under the old lock, older than v1.67.0
+forge-arm: file .forgejo/workflows/merge-request.yml: left as it is
+forge-arm: file .forgejo/workflows/main.yml: left as it is
+forge-arm: file .forgejo/workflows/release.yml: left as it is
+forge-arm: file .forgejo/workflows/promotion.yml: left as it is
+forge-arm: file .forgejo/workflows/update.yml: missing on main, and not seeded: main holds devenv.nix, so the pin bump of rob/lock-old writes the callers its own caller manifest lists
+forge-arm: file cd-pipeline/freeze-manifest.json: left as it is
+forge-arm: secret CD_PIPELINE_TOKEN: none on rob/lock-old, so there is nothing to delete
+forge-arm: running forge-setup.sh on rob/lock-old
+forge-setup: applying the adoption contract's forge lines to rob/lock-old through @FORGE@/api/v1
+forge-setup: label needs-rebase: created
+forge-setup: label in-merge-train: created
+forge-setup: label merge-train-failed: created
+forge-setup: label alternate-runner: created
+forge-setup: collaborator cd-pipeline: permission: created ("write")
+forge-setup: collaborator cd-renovate: permission: created ("write")
+forge-setup: collaborator rob-bot: permission: created ("write")
+forge-setup: repository rob/lock-old: default_merge_style: updated from "merge" to "fast-forward-only"
+forge-setup: repository rob/lock-old: allow_fast_forward_only_merge: unchanged (true)
+forge-setup: repository rob/lock-old: allow_squash_merge: updated from true to false
+forge-setup: repository rob/lock-old: allow_merge_commits: updated from true to false
+forge-setup: repository rob/lock-old: allow_rebase: updated from true to false
+forge-setup: repository rob/lock-old: allow_rebase_explicit: updated from true to false
+forge-setup: NOTE: .forgejo/workflows/gates.yml is not on main, so 'gates / cd-gates (pull_request_target)' cannot report there and main does not require it (a requirement already there is dropped). This run does not bootstrap the file: land the gates.yml caller that cd-forge-workflows write writes on main, or merge the seed pull request, then run this command again and it adds the requirement.
+forge-setup: .forgejo/workflows/freeze-gate.yml is on main, so main requires 'freeze-gate / cd-freeze-gate (pull_request_target)'
+forge-setup: NOTE: .forgejo/workflows/merge-train-gate.yml is not on main, so 'merge-train-gate / cd-merge-train-gate (pull_request_target)' cannot report there and main does not require it (a requirement already there is dropped). This run does not bootstrap the file: land the merge-train-gate.yml caller that cd-forge-workflows write writes on main, then run this command again and it adds the requirement.
+forge-setup: NOTE: .forgejo/workflows/merge-request-title.yml is not on main, so 'merge-request-title / ci:commit:merge-request-title (pull_request)' cannot report there and main does not require it (a requirement already there is dropped). This run does not bootstrap the file: land the merge-request-title.yml caller that cd-forge-workflows write writes on main, then run this command again and it adds the requirement.
+forge-setup: NOTE: .forgejo/workflows/update.yml is not on main, so main has no merge queue and 'merge-request / ci:acceptance (pull_request)' refuses on every pull request run. Until the file is there main requires 'merge-request / ci:commit (pull_request)' in its place (a 'merge-request / ci:acceptance (pull_request)' requirement already there is dropped). Land the seed pull request, then run this command again and it requires 'merge-request / ci:acceptance (pull_request)'.
+forge-setup: branch protection main: enable_push: created (true)
+forge-setup: branch protection main: enable_push_whitelist: created (true)
+forge-setup: branch protection main: push_whitelist_usernames: created (["cd-pipeline"])
+forge-setup: branch protection main: push_whitelist_teams: created ([])
+forge-setup: branch protection main: block_on_outdated_branch: created (true)
+forge-setup: branch protection main: enable_status_check: created (true)
+forge-setup: branch protection main: status_check_contexts: created (["freeze-gate / cd-freeze-gate (pull_request_target)","merge-request / ci:commit (pull_request)"])
+forge-setup: branch protection main: block_on_rejected_reviews: created (true)
+forge-setup: branch protection releasable: enable_push: created (true)
+forge-setup: branch protection releasable: enable_push_whitelist: created (true)
+forge-setup: branch protection releasable: push_whitelist_usernames: created (["cd-pipeline"])
+forge-setup: branch protection releasable: push_whitelist_teams: created ([])
+forge-setup: tag protection v*: whitelist_usernames: created (["cd-pipeline"])
+forge-setup: tag protection v*: whitelist_teams: created ([])
+forge-setup: no environment tag was given, so no environment tag is protected (contract line 10)
+
+forge-setup: 1 setting(s) unchanged, 21 created, 5 updated, 0 left as they are beyond the contract, 0 left as they are looser than the contract
+forge-setup: the forge holds every setting this run wrote
+forge-arm: branch forge-arm-seed: created from main
+forge-arm: file devenv.lock: updated on forge-arm-seed
+forge-arm: file .forgejo/workflows/gates.yml: created on forge-arm-seed
+forge-arm: seed pull request #1: opened at @FORGE@/rob/lock-old/pulls/1
+forge-arm: merge the seed pull request through the required checks of rob/lock-old, then run this command again: forge-setup.sh then requires the gate job, whose workflow file the merge puts on main.
+
+== files on main after arm
+.forgejo/workflows/acknowledgement-gate.yml: as the fixture
+.forgejo/workflows/freeze-gate.yml: as the fixture
+.forgejo/workflows/main.yml: as the fixture
+.forgejo/workflows/merge-request.yml: as the fixture
+.forgejo/workflows/promotion.yml: as the fixture
+.forgejo/workflows/release.yml: as the fixture
+.gitignore: as the fixture
+README.md:
+  | # lock-old
+  | 
+cd-pipeline/freeze-manifest.json: as the fixture
+devenv.lock: as the fixture
+devenv.nix: as the fixture
+devenv.yaml: as the fixture
+== files forge-arm-seed changes from main after arm
+.forgejo/workflows/gates.yml:
+  | name: gates
+  | on:
+  |   pull_request_target:
+  |     types: [opened, synchronize, reopened, edited, labeled]
+  | concurrency:
+  |   group: gates-${{ github.event.pull_request.number }}
+  |   cancel-in-progress: true
+  | jobs:
+  |   cd-pipeline:
+  |     uses: rob/continuous-delivery/.cd/workflows/gates.yml@fc7b96b0bc5e51a426996bdec821ab0d6fb90ccb
+  |     with:
+  |       gate-reviewer: cd-pipeline
+  |       runs-on: nix-host-1cpu-2gb
+devenv.lock: inputs cd-pipeline devenv nixpkgs nixpkgs-src; cd-pipeline locked at fc7b96b0bc5e51a426996bdec821ab0d6fb90ccb refs/tags/v1.67.0 from @FORGE@/rob/continuous-delivery
+
+== arm again, seed pull request #1 open: rc=0
+forge-arm: arming rob/lock-old through @FORGE@/api/v1
+forge-arm: repository rob/lock-old: exists, taken as it is
+forge-arm: file devenv.yaml: left as it is (cd-pipeline pinned at v1.67.0)
+forge-arm: file devenv.lock: locks cd-pipeline at 8d6166029d910a5011f82c25a841914031d4ef94, older than v1.67.0, the first release that holds .cd/workflows/gates.yml, which the gates caller needs. Its cd-pipeline input is updated to the ref devenv.yaml names.
+forge-arm: file devenv.lock: cd-pipeline moves from 8d6166029d910a5011f82c25a841914031d4ef94 to fc7b96b0bc5e51a426996bdec821ab0d6fb90ccb
+forge-arm: file devenv.nix: records config left as it is (records.prefix europe-west1-docker.pkg.dev/ai-ci-pipeline, records.namespace fos-rulings-research)
+forge-arm: callers are rendered by /nix/store/<cd-builtins>/bin/cd-forge-workflows, from the devenv shell of the devenv.lock on main
+forge-arm: file .forgejo/workflows/gates.yml: missing on main, and a caller of .cd/workflows/gates.yml at fc7b96b0bc5e51a426996bdec821ab0d6fb90ccb goes in the seed pull request, not to main: it goes beside the updated devenv.lock: on main it would run under the old lock, older than v1.67.0
+forge-arm: file .forgejo/workflows/merge-request.yml: left as it is
+forge-arm: file .forgejo/workflows/main.yml: left as it is
+forge-arm: file .forgejo/workflows/release.yml: left as it is
+forge-arm: file .forgejo/workflows/promotion.yml: left as it is
+forge-arm: file .forgejo/workflows/update.yml: missing on main, and not seeded: main holds devenv.nix, so the pin bump of rob/lock-old writes the callers its own caller manifest lists
+forge-arm: file cd-pipeline/freeze-manifest.json: left as it is
+forge-arm: secret CD_PIPELINE_TOKEN: none on rob/lock-old, so there is nothing to delete
+forge-arm: running forge-setup.sh on rob/lock-old
+forge-setup: applying the adoption contract's forge lines to rob/lock-old through @FORGE@/api/v1
+forge-setup: label needs-rebase: unchanged
+forge-setup: label in-merge-train: unchanged
+forge-setup: label merge-train-failed: unchanged
+forge-setup: label alternate-runner: unchanged
+forge-setup: collaborator cd-pipeline: permission: unchanged ("write")
+forge-setup: collaborator cd-renovate: permission: unchanged ("write")
+forge-setup: collaborator rob-bot: permission: unchanged ("write")
+forge-setup: repository rob/lock-old: default_merge_style: unchanged ("fast-forward-only")
+forge-setup: repository rob/lock-old: allow_fast_forward_only_merge: unchanged (true)
+forge-setup: repository rob/lock-old: allow_squash_merge: unchanged (false)
+forge-setup: repository rob/lock-old: allow_merge_commits: unchanged (false)
+forge-setup: repository rob/lock-old: allow_rebase: unchanged (false)
+forge-setup: repository rob/lock-old: allow_rebase_explicit: unchanged (false)
+forge-setup: NOTE: .forgejo/workflows/gates.yml is not on main, so 'gates / cd-gates (pull_request_target)' cannot report there and main does not require it (a requirement already there is dropped). This run does not bootstrap the file: land the gates.yml caller that cd-forge-workflows write writes on main, or merge the seed pull request, then run this command again and it adds the requirement.
+forge-setup: .forgejo/workflows/freeze-gate.yml is on main, so main requires 'freeze-gate / cd-freeze-gate (pull_request_target)'
+forge-setup: NOTE: .forgejo/workflows/merge-train-gate.yml is not on main, so 'merge-train-gate / cd-merge-train-gate (pull_request_target)' cannot report there and main does not require it (a requirement already there is dropped). This run does not bootstrap the file: land the merge-train-gate.yml caller that cd-forge-workflows write writes on main, then run this command again and it adds the requirement.
+forge-setup: NOTE: .forgejo/workflows/merge-request-title.yml is not on main, so 'merge-request-title / ci:commit:merge-request-title (pull_request)' cannot report there and main does not require it (a requirement already there is dropped). This run does not bootstrap the file: land the merge-request-title.yml caller that cd-forge-workflows write writes on main, then run this command again and it adds the requirement.
+forge-setup: NOTE: .forgejo/workflows/update.yml is not on main, so main has no merge queue and 'merge-request / ci:acceptance (pull_request)' refuses on every pull request run. Until the file is there main requires 'merge-request / ci:commit (pull_request)' in its place (a 'merge-request / ci:acceptance (pull_request)' requirement already there is dropped). Land the seed pull request, then run this command again and it requires 'merge-request / ci:acceptance (pull_request)'.
+forge-setup: branch protection main: enable_push: unchanged (true)
+forge-setup: branch protection main: enable_push_whitelist: unchanged (true)
+forge-setup: branch protection main: push_whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: branch protection main: push_whitelist_teams: unchanged ([])
+forge-setup: branch protection main: block_on_outdated_branch: unchanged (true)
+forge-setup: branch protection main: enable_status_check: unchanged (true)
+forge-setup: branch protection main: status_check_contexts: unchanged (["freeze-gate / cd-freeze-gate (pull_request_target)","merge-request / ci:commit (pull_request)"])
+forge-setup: branch protection main: block_on_rejected_reviews: unchanged (true)
+forge-setup: branch protection releasable: enable_push: unchanged (true)
+forge-setup: branch protection releasable: enable_push_whitelist: unchanged (true)
+forge-setup: branch protection releasable: push_whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: branch protection releasable: push_whitelist_teams: unchanged ([])
+forge-setup: tag protection v*: whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: tag protection v*: whitelist_teams: unchanged ([])
+forge-setup: no environment tag was given, so no environment tag is protected (contract line 10)
+
+forge-setup: 27 setting(s) unchanged, 0 created, 0 updated, 0 left as they are beyond the contract, 0 left as they are looser than the contract
+forge-setup: the forge holds every setting this run wrote
+forge-arm: branch forge-arm-seed: holds the open seed pull request, so it is updated
+forge-arm: file devenv.lock: unchanged on forge-arm-seed
+forge-arm: file .forgejo/workflows/gates.yml: unchanged on forge-arm-seed
+forge-arm: seed pull request #1: already open at @FORGE@/rob/lock-old/pulls/1, updated
+forge-arm: merge the seed pull request through the required checks of rob/lock-old, then run this command again: forge-setup.sh then requires the gate job, whose workflow file the merge puts on main.
+
+== fast-forward-only merge of seed pull request #1 as rob: HTTP 200
+
+== arm after the merge: rc=0
+forge-arm: arming rob/lock-old through @FORGE@/api/v1
+forge-arm: repository rob/lock-old: exists, taken as it is
+forge-arm: file devenv.yaml: left as it is (cd-pipeline pinned at v1.67.0)
+forge-arm: file devenv.lock: left as it is (cd-pipeline locked at fc7b96b0bc5e51a426996bdec821ab0d6fb90ccb, v1.67.0 or later, so it holds every callee the callers need)
+forge-arm: file devenv.nix: records config left as it is (records.prefix europe-west1-docker.pkg.dev/ai-ci-pipeline, records.namespace fos-rulings-research)
+forge-arm: file .forgejo/workflows/gates.yml: left as it is
+forge-arm: file .forgejo/workflows/merge-request.yml: left as it is
+forge-arm: file .forgejo/workflows/main.yml: left as it is
+forge-arm: file .forgejo/workflows/release.yml: left as it is
+forge-arm: file .forgejo/workflows/promotion.yml: left as it is
+forge-arm: file .forgejo/workflows/update.yml: missing on main, and not seeded: main holds devenv.nix, so the pin bump of rob/lock-old writes the callers its own caller manifest lists
+forge-arm: file cd-pipeline/freeze-manifest.json: left as it is
+forge-arm: secret CD_PIPELINE_TOKEN: none on rob/lock-old, so there is nothing to delete
+forge-arm: running forge-setup.sh on rob/lock-old
+forge-setup: applying the adoption contract's forge lines to rob/lock-old through @FORGE@/api/v1
+forge-setup: label needs-rebase: unchanged
+forge-setup: label in-merge-train: unchanged
+forge-setup: label merge-train-failed: unchanged
+forge-setup: label alternate-runner: unchanged
+forge-setup: collaborator cd-pipeline: permission: unchanged ("write")
+forge-setup: collaborator cd-renovate: permission: unchanged ("write")
+forge-setup: collaborator rob-bot: permission: unchanged ("write")
+forge-setup: repository rob/lock-old: default_merge_style: unchanged ("fast-forward-only")
+forge-setup: repository rob/lock-old: allow_fast_forward_only_merge: unchanged (true)
+forge-setup: repository rob/lock-old: allow_squash_merge: unchanged (false)
+forge-setup: repository rob/lock-old: allow_merge_commits: unchanged (false)
+forge-setup: repository rob/lock-old: allow_rebase: unchanged (false)
+forge-setup: repository rob/lock-old: allow_rebase_explicit: unchanged (false)
+forge-setup: .forgejo/workflows/gates.yml is on main, so main requires 'gates / cd-gates (pull_request_target)'
+forge-setup: NOTE: .forgejo/workflows/update.yml is not on main, so main has no merge queue and 'merge-request / ci:acceptance (pull_request)' refuses on every pull request run. Until the file is there main requires 'merge-request / ci:commit (pull_request)' in its place (a 'merge-request / ci:acceptance (pull_request)' requirement already there is dropped). Land the seed pull request, then run this command again and it requires 'merge-request / ci:acceptance (pull_request)'.
+forge-setup: branch protection main: enable_push: unchanged (true)
+forge-setup: branch protection main: enable_push_whitelist: unchanged (true)
+forge-setup: branch protection main: push_whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: branch protection main: push_whitelist_teams: unchanged ([])
+forge-setup: branch protection main: block_on_outdated_branch: unchanged (true)
+forge-setup: branch protection main: enable_status_check: unchanged (true)
+forge-setup: branch protection main: status_check_contexts: updated from ["freeze-gate / cd-freeze-gate (pull_request_target)","merge-request / ci:commit (pull_request)"] to ["merge-request / ci:commit (pull_request)","gates / cd-gates (pull_request_target)"]
+forge-setup: branch protection main: block_on_rejected_reviews: unchanged (true)
+forge-setup: branch protection releasable: enable_push: unchanged (true)
+forge-setup: branch protection releasable: enable_push_whitelist: unchanged (true)
+forge-setup: branch protection releasable: push_whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: branch protection releasable: push_whitelist_teams: unchanged ([])
+forge-setup: tag protection v*: whitelist_usernames: unchanged (["cd-pipeline"])
+forge-setup: tag protection v*: whitelist_teams: unchanged ([])
+forge-setup: no environment tag was given, so no environment tag is protected (contract line 10)
+
+forge-setup: 26 setting(s) unchanged, 0 created, 1 updated, 0 left as they are beyond the contract, 0 left as they are looser than the contract
+forge-setup: the forge holds every setting this run wrote
+forge-arm: rob/lock-old is armed
+
+== files on main after arm after the merge
+.forgejo/workflows/acknowledgement-gate.yml: as the fixture
+.forgejo/workflows/freeze-gate.yml: as the fixture
+.forgejo/workflows/gates.yml:
+  | name: gates
+  | on:
+  |   pull_request_target:
+  |     types: [opened, synchronize, reopened, edited, labeled]
+  | concurrency:
+  |   group: gates-${{ github.event.pull_request.number }}
+  |   cancel-in-progress: true
+  | jobs:
+  |   cd-pipeline:
+  |     uses: rob/continuous-delivery/.cd/workflows/gates.yml@fc7b96b0bc5e51a426996bdec821ab0d6fb90ccb
+  |     with:
+  |       gate-reviewer: cd-pipeline
+  |       runs-on: nix-host-1cpu-2gb
+.forgejo/workflows/main.yml: as the fixture
+.forgejo/workflows/merge-request.yml: as the fixture
+.forgejo/workflows/promotion.yml: as the fixture
+.forgejo/workflows/release.yml: as the fixture
+.gitignore: as the fixture
+README.md:
+  | # lock-old
+  | 
+cd-pipeline/freeze-manifest.json: as the fixture
+devenv.lock: inputs cd-pipeline devenv nixpkgs nixpkgs-src; cd-pipeline locked at fc7b96b0bc5e51a426996bdec821ab0d6fb90ccb refs/tags/v1.67.0 from @FORGE@/rob/continuous-delivery
+devenv.nix: as the fixture
+devenv.yaml: as the fixture
+== files forge-arm-seed changes from main after arm after the merge
+
+== forge state
+{
+  "allow_fast_forward_only_merge": true,
+  "allow_merge_commits": false,
+  "allow_rebase": false,
+  "allow_rebase_explicit": false,
+  "allow_squash_merge": false,
+  "default_merge_style": "fast-forward-only"
+}
+collaborators: cd-pipeline cd-renovate rob-bot
+secrets:
+branch protections:
+[
+  {
+    "apply_to_admins": false,
+    "approvals_whitelist_teams": [],
+    "approvals_whitelist_username": [],
+    "block_on_official_review_requests": false,
+    "block_on_outdated_branch": true,
+    "block_on_rejected_reviews": true,
+    "branch_name": "main",
+    "dismiss_stale_approvals": false,
+    "enable_approvals_whitelist": false,
+    "enable_merge_whitelist": false,
+    "enable_push": true,
+    "enable_push_whitelist": true,
+    "enable_status_check": true,
+    "ignore_stale_approvals": false,
+    "merge_whitelist_teams": [],
+    "merge_whitelist_usernames": [],
+    "protected_file_patterns": "",
+    "push_whitelist_deploy_keys": false,
+    "push_whitelist_teams": [],
+    "push_whitelist_usernames": [
+      "cd-pipeline"
+    ],
+    "require_signed_commits": false,
+    "required_approvals": 0,
+    "rule_name": "main",
+    "status_check_contexts": [
+      "merge-request / ci:commit (pull_request)",
+      "gates / cd-gates (pull_request_target)"
+    ],
+    "unprotected_file_patterns": ""
+  },
+  {
+    "apply_to_admins": false,
+    "approvals_whitelist_teams": [],
+    "approvals_whitelist_username": [],
+    "block_on_official_review_requests": false,
+    "block_on_outdated_branch": false,
+    "block_on_rejected_reviews": false,
+    "branch_name": "releasable",
+    "dismiss_stale_approvals": false,
+    "enable_approvals_whitelist": false,
+    "enable_merge_whitelist": false,
+    "enable_push": true,
+    "enable_push_whitelist": true,
+    "enable_status_check": false,
+    "ignore_stale_approvals": false,
+    "merge_whitelist_teams": [],
+    "merge_whitelist_usernames": [],
+    "protected_file_patterns": "",
+    "push_whitelist_deploy_keys": false,
+    "push_whitelist_teams": [],
+    "push_whitelist_usernames": [
+      "cd-pipeline"
+    ],
+    "require_signed_commits": false,
+    "required_approvals": 0,
+    "rule_name": "releasable",
+    "status_check_contexts": null,
+    "unprotected_file_patterns": ""
+  }
+]
+tag protections:
+[
+  {
+    "name_pattern": "v*",
+    "whitelist_teams": [],
+    "whitelist_usernames": [
+      "cd-pipeline"
+    ]
+  }
+]
+pull requests:
+#1 closed merged=true by cd-pipeline from forge-arm-seed: ci: seed the devenv and the cd-pipeline workflows

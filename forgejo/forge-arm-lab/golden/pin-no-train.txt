@@ -1,0 +1,21 @@
+== arm: rc=1
+forge-arm: arming rob/pin-no-train through @FORGE@/api/v1
+forge-arm: repository rob/pin-no-train: exists, taken as it is
+forge-arm: REFUSED. devenv.yaml on rob/pin-no-train pins cd-pipeline at v1.66.1, older than v1.67.0, the first release that holds .cd/workflows/gates.yml, which the gates caller needs. This run will not rewrite devenv.yaml: move the pin to v1.67.0 or later.
+
+== forge state
+{
+  "allow_fast_forward_only_merge": true,
+  "allow_merge_commits": true,
+  "allow_rebase": true,
+  "allow_rebase_explicit": true,
+  "allow_squash_merge": true,
+  "default_merge_style": "merge"
+}
+collaborators:
+secrets:
+branch protections:
+[]
+tag protections:
+[]
+pull requests:

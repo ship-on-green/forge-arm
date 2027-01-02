@@ -1,0 +1,25 @@
+== arm: rc=1
+forge-arm: arming rob/records-under through @FORGE@/api/v1
+forge-arm: repository rob/records-under: exists, taken as it is
+forge-arm: file devenv.yaml: left as it is (cd-pipeline pinned at v1.67.0)
+forge-arm: file devenv.lock: left as it is (cd-pipeline locked at fc7b96b0bc5e51a426996bdec821ab0d6fb90ccb, v1.67.0 or later, so it holds every callee the callers need)
+forge-arm: REFUSED. devenv.nix on rob/records-under sets cd-pipeline.records.prefix to "europe-west1-docker.pkg.dev/ai-ci-pipeline/acceptance/mything", a path under the shared registry that no shared repository backs, so ci:acceptance would read its record as broken (HTTP 403) and fail. This run will not rewrite devenv.nix. Set these two lines in its place:
+cd-pipeline.records.prefix = "europe-west1-docker.pkg.dev/ai-ci-pipeline";
+cd-pipeline.records.namespace = "records-under";
+
+== forge state
+{
+  "allow_fast_forward_only_merge": true,
+  "allow_merge_commits": true,
+  "allow_rebase": true,
+  "allow_rebase_explicit": true,
+  "allow_squash_merge": true,
+  "default_merge_style": "merge"
+}
+collaborators:
+secrets:
+branch protections:
+[]
+tag protections:
+[]
+pull requests:

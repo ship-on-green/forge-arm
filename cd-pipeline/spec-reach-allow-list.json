@@ -1,0 +1,6 @@
+[
+  {
+    "glob": "forgejo/**",
+    "reason": "Bash scripts and one workflow template. ci:acceptance runs the real forge-arm.sh and forge-setup.sh against a throwaway Forgejo and compares every shape with its golden, and ci:commit runs the unit tests of each script. No line report is written: under kcov the run took over 9 minutes instead of 3.5, and two unit tests that pass without it failed."
+  }
+]
