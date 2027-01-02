@@ -753,6 +753,8 @@ inputs:
     flake: false
 imports:
   - cd-pipeline/nix
+# cd-pipeline reads CD_PIPELINE_SUBSTITUTE when it evaluates. devenv 2.5.0 hides the environment without this.
+impure: true
 require_version: ">=2.1.2, <3"
 EOF
   )

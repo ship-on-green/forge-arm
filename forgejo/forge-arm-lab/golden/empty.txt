@@ -214,6 +214,8 @@ devenv.yaml:
   |     flake: false
   | imports:
   |   - cd-pipeline/nix
+  | # cd-pipeline reads CD_PIPELINE_SUBSTITUTE when it evaluates. devenv 2.5.0 hides the environment without this.
+  | impure: true
   | require_version: ">=2.1.2, <3"
 
 == arm again, seed pull request #1 open: rc=0
@@ -482,6 +484,8 @@ devenv.yaml:
   |     flake: false
   | imports:
   |   - cd-pipeline/nix
+  | # cd-pipeline reads CD_PIPELINE_SUBSTITUTE when it evaluates. devenv 2.5.0 hides the environment without this.
+  | impure: true
   | require_version: ">=2.1.2, <3"
 == files forge-arm-seed changes from main after arm after the merge
 
